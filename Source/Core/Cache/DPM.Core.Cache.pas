@@ -1229,7 +1229,13 @@ end;
 
 function TPackageCache.GetLocation : string;
 begin
-  result := FLocation;
+  //see SetLocation.
+  FCacheLock.Enter;
+  try
+    result := FLocation;
+  finally
+    FCacheLock.Leave;
+  end;
 end;
 
 function TPackageCache.GetPackageInfo(const cancellationToken : ICancellationToken; const packageId : IPackageIdentity) : IPackageInfo;
@@ -1360,7 +1366,7 @@ end;
 function TPackageCache.GetPackagesFolder : string;
 begin
   //  result := IncludeTrailingPathDelimiter(FLocation);
-  result := TPath.GetFullPath(FLocation)
+  result := TPath.GetFullPath(GetLocation)
 end;
 
 function TPackageCache.GetPackageSpec(const cancellationToken : ICancellationToken; const packageId: IPackageIdentity): IPackageSpec;
@@ -2217,7 +2223,14 @@ end;
 
 procedure TPackageCache.SetLocation(const value : string);
 begin
-  FLocation := value;
+  //The cache is shared : each install sets this (on the main thread in the IDE) while the editor view's workers read
+  //it - a string swapped under a reader is released while it is still being used.
+  FCacheLock.Enter;
+  try
+    FLocation := value;
+  finally
+    FCacheLock.Leave;
+  end;
 end;
 
 end.

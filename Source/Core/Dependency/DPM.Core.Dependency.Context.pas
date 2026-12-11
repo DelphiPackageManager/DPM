@@ -604,6 +604,11 @@ end;
 function TResolverContext.FindSiblingResolution(const packageId : string) : IResolvedPackage;
 begin
   result := FPackageInstallerContext.FindPackageResolution(FProjectFile, packageId);
+  //another project's bundled no-op (e.g. Indy) has no package to share. Adopted, it would be an imported
+  //edge in this project's graph - a 999.999.999 reference written to the dproj - and a real requirement
+  //would take it as satisfied (any open range admits 999.999.999). This project resolves its own.
+  if (result <> nil) and result.IsBundled then
+    result := nil;
 end;
 
 function TResolverContext.IsUnchanged(const assignment : TAssignment) : boolean;

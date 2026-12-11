@@ -833,6 +833,14 @@ function TProjectEditor.LoadPackageRefences : boolean;
             result := false;
             exit;
           end;
+          //a bundled dependency (e.g. Indy) is satisfied by the IDE and is never an edge. Older versions of
+          //dpm wrote one when a project in a group adopted another project's bundled no-op - drop it, else it
+          //is compiled against (a 999.999.999 lib folder that doesn't exist) and shown as an installed package.
+          if range.IsBundledSentinel then
+          begin
+            FLogger.Debug('Ignoring the bundled dependency reference [' + id + '] under [' + parentReference.Id + '] in [' + FFileName + '].');
+            continue;
+          end;
         end;
         if isTransitive then
           newNode  := parentReference.AddChild(id, version, range)

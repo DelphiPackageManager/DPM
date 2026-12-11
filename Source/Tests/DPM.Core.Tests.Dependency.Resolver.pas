@@ -181,6 +181,12 @@ type
     [Test]
     procedure Bundled_Dependency_Excluded_From_Graph;
 
+    [Test]
+    procedure Bundled_Dependency_Sibling_Bundled_Not_Adopted;
+
+    [Test]
+    procedure Real_Dependency_Sibling_Bundled_Not_Adopted;
+
     //restore slow path : a package that is both a top level and a transient of an earlier top level
     [Test]
     procedure TopLevel_Already_In_ProjectRefs_As_Transient_Promotes_To_TopLevel;
@@ -1776,6 +1782,64 @@ begin
   aNode := graph.FindFirstChild('A');
   Assert.IsNotNull(aNode, 'A should be in the graph');
   Assert.IsFalse(aNode.HasAnyChild('Indy'), 'A must have no Indy child in the graph');
+end;
+
+procedure TDependencyResolverTests.Bundled_Dependency_Sibling_Bundled_Not_Adopted;
+const
+  cSibling = 'C:\test\sibling.dproj';
+var
+  a : IPackageInfo;
+  siblingIndy : IResolvedPackage;
+  resolved : IList<IPackageInfo>;
+  graph : IPackageReference;
+  ok : boolean;
+  aNode : IPackageReference;
+begin
+  // The sibling project uses the IDE's own Indy (a bundled no-op). It has no package to share, so this
+  // project gets its own no-op - never an imported edge, else the dproj gets a 999.999.999 reference
+  // that later restores compile against (a missing lib folder and a rebuild on every restore).
+  siblingIndy := TResolvedPackage.Create(TPackageInfo.CreateBundled('Indy', cTestCompiler), TVersionRange.Parse(cBundledDependencyVersion),
+                                         'A', cSibling, true);
+  FContext.SeedResolutions(cSibling, [siblingIndy]);
+  a := MakeInfo('A', '1.0.0', [MakeBundledDep('Indy')]);
+
+  ok := FResolver.ResolveForInstall(FCancellation, cTestCompiler, cTestProject, FOptions, a, TCollections.CreateList<IPackageReference>, graph, resolved);
+
+  Assert.IsTrue(ok, (FLogger as TTestLogger).Messages.Text);
+  aNode := graph.FindTopLevelChild('A');
+  Assert.IsNotNull(aNode);
+  Assert.IsFalse(aNode.HasAnyChild('Indy'), 'a sibling''s bundled Indy must not become an edge under A');
+  Assert.IsNull(graph.FindTopLevelChild('Indy'), 'nor a top level');
+end;
+
+procedure TDependencyResolverTests.Real_Dependency_Sibling_Bundled_Not_Adopted;
+const
+  cSibling = 'C:\test\sibling.dproj';
+var
+  a : IPackageInfo;
+  siblingIndy : IResolvedPackage;
+  resolved : IList<IPackageInfo>;
+  graph : IPackageReference;
+  ok : boolean;
+  aNode : IPackageReference;
+  indyNode : IPackageReference;
+begin
+  // A needs a real Indy. The sibling's bundled no-op (999.999.999) satisfies any open range on paper, but
+  // there is no package behind it - A must get a real Indy from the repository.
+  siblingIndy := TResolvedPackage.Create(TPackageInfo.CreateBundled('Indy', cTestCompiler), TVersionRange.Parse(cBundledDependencyVersion),
+                                         'X', cSibling, true);
+  FContext.SeedResolutions(cSibling, [siblingIndy]);
+  FRepo.SetVersions('Indy', ListOf([MakeInfo('Indy', '10.6.2', [])]));
+  a := MakeInfo('A', '1.0.0', [MakeDep('Indy', '[10.6.0,]')]);
+
+  ok := FResolver.ResolveForInstall(FCancellation, cTestCompiler, cTestProject, FOptions, a, TCollections.CreateList<IPackageReference>, graph, resolved);
+
+  Assert.IsTrue(ok, (FLogger as TTestLogger).Messages.Text);
+  aNode := graph.FindTopLevelChild('A');
+  Assert.IsNotNull(aNode);
+  indyNode := aNode.FindFirstChild('Indy');
+  Assert.IsNotNull(indyNode, 'A needs a real Indy');
+  Assert.AreEqual('10.6.2', indyNode.Version.ToStringNoMeta);
 end;
 
 procedure TDependencyResolverTests.TopLevel_Already_In_ProjectRefs_As_Transient_Promotes_To_TopLevel;

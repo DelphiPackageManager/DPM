@@ -107,6 +107,10 @@ type
 
     [Test]
     procedure Install_TabIndentedProject_IndentsNewElementsWithTabs;
+
+    //older dpm wrote a bundled dependency (e.g. Indy, 999.999.999) as an edge - it is not loaded.
+    [Test]
+    procedure Load_Ignores_A_Bundled_Dependency_Edge;
   end;
 
 implementation
@@ -420,6 +424,35 @@ begin
     Assert.AreEqual(1, Length(files), 'only the project is left in its folder');
   finally
     TDirectory.Delete(folder, true);
+  end;
+end;
+
+procedure TProjectEditorFormattingTests.Load_Ignores_A_Bundled_Dependency_Edge;
+const
+  cTaurusReference =
+    '                <PackageReference id="Taurus" version="1.1.61">' + CRLF +
+    '                    <PackageReference id="Indy.Core" version="999.999.999" range="999.999.999"/>' + CRLF +
+    '                    <PackageReference id="Bar" version="2.0.0" range="[2.0.0,]"/>' + CRLF +
+    '                </PackageReference>' + CRLF;
+var
+  editor : IProjectEditor;
+  projectFile : string;
+  graph : IPackageReference;
+  taurusNode : IPackageReference;
+begin
+  projectFile := MakeTempFile;
+  try
+    WriteProjectFile(projectFile, BuildProject('', cBaseSearchPath, cPackagesHead + cTaurusReference + cPackagesTail, ''), true);
+    editor := CreateEditor;
+    Assert.IsTrue(editor.LoadProject(projectFile), 'LoadProject should succeed');
+    graph := editor.GetPackageReferences;
+    Assert.IsNotNull(graph);
+    taurusNode := graph.FindTopLevelChild('Taurus');
+    Assert.IsNotNull(taurusNode, 'Taurus should load');
+    Assert.IsNull(taurusNode.FindFirstChild('Indy.Core'), 'the bundled Indy.Core edge must not load');
+    Assert.IsNotNull(taurusNode.FindFirstChild('Bar'), 'a real dependency still loads');
+  finally
+    DeleteFile(projectFile);
   end;
 end;
 

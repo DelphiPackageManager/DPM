@@ -30,6 +30,8 @@ unit DPM.IDE.Logger;
 interface
 
 uses
+  System.SyncObjs,
+  Spring.Collections,
   ToolsApi,
   VSoft.Awaitable,
   DPM.Core.Types,
@@ -60,9 +62,15 @@ type
     {$IFDEF DEBUG}
     FMessageServices : IOTAMessageServices;
     FMessageGroup : IOTAMessageGroup;
+    //Lines logged on a worker thread, waiting for the main thread - see AddIDEMessage.
+    FPendingIDEMessages : IList<string>;
+    FPendingIDEMessagesLock : TCriticalSection;
     {$ENDIF}
     FDPMMessageService : IDPMIDEMessageService;
     FTaskCancellation : ICancellationTokenSource;
+    {$IFDEF DEBUG}
+    procedure AddIDEMessage(const text : string);
+    {$ENDIF}
     procedure TaskStarted(const cancellationTokenSource : ICancellationTokenSource; const task : TMessageTask);
     procedure TaskEnded(const success : boolean; const what : string);
   protected
@@ -96,9 +104,16 @@ type
 implementation
 
 uses
+  Winapi.Windows,
   System.SysUtils,
   System.Classes,
   DPM.Core.Diagnostics;
+
+{$IFDEF DEBUG}
+const
+  //Bounded, as the log window's are - the oldest go first.
+  cMaxPendingIDEMessages = 500;
+{$ENDIF}
 
 { TDPMIDELogger }
 
@@ -111,6 +126,8 @@ begin
   FMessageGroup := FMessageServices.AddMessageGroup('DPM');
   FMessageGroup.CanClose := false;
   FMessageGroup.AutoScroll := true;
+  FPendingIDEMessages := TCollections.CreateList<string>;
+  FPendingIDEMessagesLock := TCriticalSection.Create;
   {$ENDIF}
   Verbosity := TVerbosity.Normal; // we can set this from the options.
 end;
@@ -120,21 +137,56 @@ begin
 {$IFDEF DEBUG}
   FMessageGroup := nil;
   FMessageServices := nil;
+  FPendingIDEMessages := nil;
+  FPendingIDEMessagesLock.Free;
 {$ENDIF}
   inherited;
 end;
 
-procedure TDPMIDELogger.WriteMessage(const level : TLogLevel; const text : string; const important : boolean);
 {$IFDEF DEBUG}
+//The IDE's message view is main thread only, like the rest of the IDE. Logging runs on worker threads too (the editor
+//view's package feeds, searches and icon downloads, all at once) - adding to the view from one of those races the main
+//thread and the other workers inside the IDE, and damages memory that isn't ours, at random. A worker's line waits here
+//and goes in ahead of the next line the main thread logs, as the log window's do (TDPMIDEMessageService).
+procedure TDPMIDELogger.AddIDEMessage(const text : string);
 var
   lineRef : Pointer;
+  pending : TArray<string>;
+  i : integer;
+begin
+  if GetCurrentThreadId <> MainThreadID then
+  begin
+    FPendingIDEMessagesLock.Enter;
+    try
+      while FPendingIDEMessages.Count >= cMaxPendingIDEMessages do
+        FPendingIDEMessages.Delete(0);
+      FPendingIDEMessages.Add(text);
+    finally
+      FPendingIDEMessagesLock.Leave;
+    end;
+    exit;
+  end;
+
+  FPendingIDEMessagesLock.Enter;
+  try
+    pending := FPendingIDEMessages.ToArray;
+    FPendingIDEMessages.Clear;
+  finally
+    FPendingIDEMessagesLock.Leave;
+  end;
+  for i := 0 to Length(pending) - 1 do
+    FMessageServices.AddToolMessage('', pending[i], '', 0, 0, nil, lineRef, FMessageGroup);
+  FMessageServices.AddToolMessage('', text, '', 0, 0, nil, lineRef, FMessageGroup);
+end;
 {$ENDIF}
+
+procedure TDPMIDELogger.WriteMessage(const level : TLogLevel; const text : string; const important : boolean);
 begin
 {$IFDEF DEBUG}
   if level = TLogLevel.Debug then
-    FMessageServices.AddToolMessage('', 'DEBUG: ' + text, '', 0, 0, nil, lineRef, FMessageGroup)
+    AddIDEMessage('DEBUG: ' + text)
   else
-    FMessageServices.AddToolMessage('', text, '', 0, 0, nil, lineRef, FMessageGroup);
+    AddIDEMessage(text);
 {$ENDIF}
   case level of
     TLogLevel.Debug : FDPMMessageService.Debug('DEBUG: ' + text);
@@ -149,19 +201,17 @@ end;
 procedure TDPMIDELogger.DoClear;
 begin
 {$IFDEF DEBUG}
-  FMessageServices.ClearMessageGroup(FMessageGroup);
+  //only the main thread clears - as the log window does (see AddIDEMessage).
+  if GetCurrentThreadId = MainThreadID then
+    FMessageServices.ClearMessageGroup(FMessageGroup);
 {$ENDIF}
   FDPMMessageService.Clear;
 end;
 
 procedure TDPMIDELogger.DoNewLine;
-{$IFDEF DEBUG}
-var
-  lineRef : Pointer;
-{$ENDIF}
 begin
 {$IFDEF DEBUG}
-  FMessageServices.AddToolMessage('', ' ', '', 0, 0, nil, lineRef, FMessageGroup);
+  AddIDEMessage(' ');
 {$ENDIF}
   FDPMMessageService.NewLine;
 end;
