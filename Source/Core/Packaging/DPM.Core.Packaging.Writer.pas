@@ -326,6 +326,7 @@ var
   source : ISpecSourceEntry;
   build  : ISpecBuildEntry;
   design : ISpecDesignEntry;
+  packageDef : ISpecPackageDefinition;
   envVarKeys : TArray<string>;
 begin
   result := true;
@@ -428,7 +429,19 @@ begin
       for i := 0 to High(envVarKeys) do
         template.EnvironmentVariables[envVarKeys[i]] := regEx.Replace(template.EnvironmentVariables[envVarKeys[i]], envVarEvaluator);
 
-      //TODO : Add packagedefs
+      //package definitions are generated at install time from the packed spec, which no longer carries
+      //the spec variables (PopulateVariables cleared them) - so a token left here could never be resolved.
+      for i := 0 to template.PackageDefinitions.Count -1 do
+      begin
+        packageDef := template.PackageDefinitions[i];
+        packageDef.Project := Trim(regEx.Replace(packageDef.Project, evaluator));
+        for j := 0 to packageDef.Files.Count -1 do
+          packageDef.Files[j] := regEx.Replace(packageDef.Files[j], evaluator);
+        for j := 0 to packageDef.Exclude.Count -1 do
+          packageDef.Exclude[j] := regEx.Replace(packageDef.Exclude[j], evaluator);
+        for j := 0 to packageDef.Requires.Count -1 do
+          packageDef.Requires[j] := regEx.Replace(packageDef.Requires[j], evaluator);
+      end;
 
     except
       on e : Exception do

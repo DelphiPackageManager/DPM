@@ -86,6 +86,7 @@ type
     procedure Pack_That_Fails_Leaves_The_Package_From_Before;
     procedure Pack_With_A_Token_It_Can_Not_Replace_Fails;
     procedure Pack_Resolves_Variables_Whatever_Their_Case;
+    procedure Pack_Resolves_Variables_In_Package_Definitions;
   end;
 
 implementation
@@ -725,6 +726,68 @@ begin
     Assert.IsTrue(Pack(workDir), 'pack');
     packedSpec := ReadPackedSpec(PackageFileName(workDir));
     Assert.AreEqual('built from the platform by VSoft', packedSpec.MetaData.Description, false);
+  finally
+    Cleanup(workDir);
+  end;
+end;
+
+procedure TPackOutputTests.Pack_Resolves_Variables_In_Package_Definitions;
+var
+  workDir : string;
+  specFile : string;
+  spec : string;
+  logger : ILogger;
+  packages : TArray<string>;
+  packedSpec : IPackageSpec;
+  template : ISpecTemplate;
+  packageDef : ISpecPackageDefinition;
+  shortVersion : string;
+begin
+  //the spec variables are not written to the packed dspec, so a token left in a package definition can never be
+  //resolved at install time - the generator would write the project to a folder literally named '$packageSource$'.
+  logger := TTestLogger.Create;
+  workDir := MakeWorkDir;
+  try
+    WriteFileIn(TPath.Combine(workDir, 'src\Unit1.pas'), 'unit Unit1; interface implementation end.');
+    specFile := TPath.Combine(workDir, 'test.dspec.yaml');
+    WriteSpecFile(specFile,
+      ['source:',
+       '  - src: ''.\src\*.pas''',
+       'package definitions:',
+       '  - project: $packageSource$/GenR.dproj',
+       '    kind: runtime',
+       '    files:',
+       '      - $sourceFolder$/*.pas',
+       '    exclude:',
+       '      - $skipUnit$.pas',
+       '    requires:',
+       '      - $extraRequire$']);
+    spec := TFile.ReadAllText(specFile, TEncoding.UTF8);
+    spec := StringReplace(spec, 'targetPlatforms:', 'variables:' + sLineBreak +
+                                                    '  packageSource: ./packages/d$compilershortversion$' + sLineBreak +
+                                                    '  sourceFolder: ./src' + sLineBreak +
+                                                    '  skipUnit: Skipped' + sLineBreak +
+                                                    '  extraRequire: vcl' + sLineBreak +
+                                                    'targetPlatforms:', []);
+    TFile.WriteAllText(specFile, spec, TEncoding.UTF8);
+
+    Assert.IsTrue(PackSpec(specFile, workDir, TPath.Combine(workDir, 'out'), logger), 'pack');
+    packages := TArray<string>(TDirectory.GetFiles(TPath.Combine(workDir, 'out'), '*.dpkg'));
+    Assert.AreEqual(1, Length(packages), 'one package should have been packed');
+    packedSpec := ReadPackedSpec(packages[0]);
+    template := packedSpec.FindTemplate('default');
+    Assert.IsNotNull(template, 'default template');
+    Assert.AreEqual(1, template.PackageDefinitions.Count, 'package definitions');
+    packageDef := template.PackageDefinitions[0];
+
+    shortVersion := CompilerToShortVersion(TCompilerVersion.Delphi12_0);
+    Assert.AreEqual('packages/d' + shortVersion + '/GenR.dproj', packageDef.Project, false);
+    Assert.AreEqual(1, packageDef.Files.Count, 'files');
+    Assert.AreEqual('src/*.pas', packageDef.Files[0], false);
+    Assert.AreEqual(1, packageDef.Exclude.Count, 'exclude');
+    Assert.AreEqual('Skipped.pas', packageDef.Exclude[0], false);
+    Assert.AreEqual(1, packageDef.Requires.Count, 'requires');
+    Assert.AreEqual('vcl', packageDef.Requires[0], false);
   finally
     Cleanup(workDir);
   end;
