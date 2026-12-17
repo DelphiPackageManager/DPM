@@ -71,9 +71,20 @@ type
     //Expand each glob in patterns (relative to baseDir) into absolute source files,
     //filter to package-able extensions, dedupe, attach form names, and drop anything
     //matching an exclude glob (matched against the file name). exclude may be nil/empty.
+    //candidates, when given, receives the file name of every package-able file the globs
+    //matched, excluded or not - what WarnUnmatchedExcludes checks the excludes against.
     class function GatherFromPatterns(const logger : ILogger; const baseDir : string;
                                       const patterns, exclude : IList<string>;
-                                      const variables : IDictionary<string, string>) : IList<TPrepareSourceFile>; static;
+                                      const variables : IDictionary<string, string>;
+                                      const candidates : IList<string> = nil) : IList<TPrepareSourceFile>; static;
+
+    //Warns (W6104) about each exclude entry of the package definition projectPath that matches none of
+    //fileNames (file names, no folder). An exclude that matches nothing fails quietly - the file it was
+    //meant for is compiled anyway - so pack (on the files packed) and the install time generator (on the
+    //files gathered) both report it, the same way. variables may be nil when the entries are resolved.
+    class procedure WarnUnmatchedExcludes(const logger : ILogger; const projectPath : string;
+                                          const fileNames, exclude : IList<string>;
+                                          const variables : IDictionary<string, string>); static;
   end;
 
 implementation
@@ -87,6 +98,20 @@ uses
   DPM.Core.Utils.Path,
   DPM.Core.Utils.Strings,
   DPM.Core.Diagnostics;
+
+//The mask an exclude entry is matched with. Exclude entries are file-name masks (e.g. *.Tests.pas,
+//Test*.pas), matched against the leaf name - so a directory-qualified entry still excludes by its
+//mask. '' when the entry has none.
+function ExcludeMask(const excludeEntry : string; const variables : IDictionary<string, string>) : string;
+var
+  pattern : string;
+begin
+  pattern := excludeEntry;
+  if variables <> nil then
+    pattern := TPrepareSourceGatherer.ResolveVariables(pattern, variables);
+  pattern := StringReplace(pattern, '/', PathDelim, [rfReplaceAll]);
+  result := ExtractFileName(pattern);
+end;
 
 class function TPrepareSourceGatherer.ContainsUnresolvedVariable(const value : string) : boolean;
 begin
@@ -250,35 +275,27 @@ end;
 
 class function TPrepareSourceGatherer.GatherFromPatterns(const logger : ILogger; const baseDir : string;
                                                          const patterns, exclude : IList<string>;
-                                                         const variables : IDictionary<string, string>) : IList<TPrepareSourceFile>;
+                                                         const variables : IDictionary<string, string>;
+                                                         const candidates : IList<string>) : IList<TPrepareSourceFile>;
+var
+  excludeMasks : TArray<string>;
 
   function IsExcluded(const fileName : string) : boolean;
   var
     e : integer;
-    pattern : string;
-    mask : string;
   begin
     result := false;
-    if exclude = nil then
-      exit;
-    for e := 0 to exclude.Count - 1 do
+    for e := 0 to High(excludeMasks) do
     begin
-      pattern := ResolveVariables(exclude[e], variables);
-      pattern := StringReplace(pattern, '/', PathDelim, [rfReplaceAll]);
-      //exclude entries are file-name masks (e.g. *.Tests.pas, Test*.pas). Match against
-      //the leaf name so a directory-qualified pattern still excludes by its mask.
-      mask := ExtractFileName(pattern);
-      if mask = '' then
+      if excludeMasks[e] = '' then
         continue;
-      if MatchesMask(fileName, mask) then
-      begin
-        result := true;
-        exit;
-      end;
+      if MatchesMask(fileName, excludeMasks[e]) then
+        exit(true);
     end;
   end;
 
 var
+  e : integer;
   j : integer;
   pattern : string;
   rawPattern : string;
@@ -296,6 +313,13 @@ begin
   seen := TCollections.CreateSet<string>;
   if patterns = nil then
     exit;
+
+  if exclude <> nil then
+  begin
+    SetLength(excludeMasks, exclude.Count);
+    for e := 0 to exclude.Count - 1 do
+      excludeMasks[e] := ExcludeMask(exclude[e], variables);
+  end;
 
   for j := 0 to patterns.Count - 1 do
   begin
@@ -353,6 +377,8 @@ begin
       if not ShouldIncludeSourceFile(abs) then
         continue;
       fileName := ExtractFileName(abs);
+      if candidates <> nil then
+        candidates.Add(fileName);
       if IsExcluded(fileName) then
       begin
         logger.Information('  excluded: ' + abs);
@@ -379,6 +405,44 @@ begin
       else
         logger.Information('  ' + abs);
     end;
+  end;
+end;
+
+class procedure TPrepareSourceGatherer.WarnUnmatchedExcludes(const logger : ILogger; const projectPath : string;
+                                                             const fileNames, exclude : IList<string>;
+                                                             const variables : IDictionary<string, string>);
+var
+  e : integer;
+  k : integer;
+  mask : string;
+  matched : boolean;
+begin
+  if exclude = nil then
+    exit;
+  //each entry is checked against every file on its own - an entry counts as matched even when an
+  //earlier entry already excluded the same file.
+  for e := 0 to exclude.Count - 1 do
+  begin
+    mask := ExcludeMask(exclude[e], variables);
+    if mask = '' then
+      continue;
+    matched := false;
+    if fileNames <> nil then
+    begin
+      for k := 0 to fileNames.Count - 1 do
+      begin
+        if MatchesMask(fileNames[k], mask) then
+        begin
+          matched := true;
+          break;
+        end;
+      end;
+    end;
+    //almost always a mistake - most often a unit name without its extension.
+    if not matched then
+      logger.Warning(TWarningCode.W6104_PatternMatchedNoFiles, 'The exclude [' + exclude[e] + '] of the package definition [' +
+        projectPath + '] matched no files. An exclude is matched against the whole file name, extension included - ' +
+        'eg Unit1.pas or *.Tests.pas.');
   end;
 end;
 

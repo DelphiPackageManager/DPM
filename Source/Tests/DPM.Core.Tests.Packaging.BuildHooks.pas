@@ -86,7 +86,23 @@ type
     procedure Pack_That_Fails_Leaves_The_Package_From_Before;
     procedure Pack_With_A_Token_It_Can_Not_Replace_Fails;
     procedure Pack_Resolves_Variables_Whatever_Their_Case;
+  end;
+
+  // What pack does with a template's package definitions. The install time generator builds a dpk/dproj from the
+  // packed definition alone - the spec variables are gone by then, and an exclude that matches nothing fails quietly
+  // there (the file is compiled anyway). Both are dealt with at pack time, when the author can still act.
+  {$M+}
+  [TestFixture]
+  TPackPackageDefinitionTests = class
+  public
+    [SetupFixture]
+    procedure FixtureSetup;
+    [TearDownFixture]
+    procedure FixtureTearDown;
+  published
     procedure Pack_Resolves_Variables_In_Package_Definitions;
+    procedure Pack_Warns_When_A_Package_Definition_Exclude_Matches_No_File;
+    procedure Pack_Does_Not_Warn_When_Every_Exclude_Matches;
   end;
 
 implementation
@@ -731,7 +747,77 @@ begin
   end;
 end;
 
-procedure TPackOutputTests.Pack_Resolves_Variables_In_Package_Definitions;
+{ TPackPackageDefinitionTests }
+
+procedure TPackPackageDefinitionTests.FixtureSetup;
+begin
+  CoInitialize(nil);
+end;
+
+procedure TPackPackageDefinitionTests.FixtureTearDown;
+begin
+  CoUninitialize;
+end;
+
+// work\src holds Foo.pas and Test.Foo.pas, both packed. The package definition generates GenR from them, with the
+// given exclude list (a YAML flow sequence).
+procedure WritePackageDefinitionSpec(const workDir, excludeList : string);
+begin
+  WriteFileIn(TPath.Combine(workDir, 'src\Foo.pas'), 'unit Foo; interface implementation end.');
+  WriteFileIn(TPath.Combine(workDir, 'src\Test.Foo.pas'), 'unit Test.Foo; interface implementation end.');
+  WriteSpecFile(TPath.Combine(workDir, 'test.dspec.yaml'),
+    ['source:',
+     '  - src: ''.\src\*.pas''',
+     'package definitions:',
+     '  - project: ./packages/GenR.dproj',
+     '    kind: runtime',
+     '    files: [./src/*.pas]',
+     '    exclude: ' + excludeList]);
+end;
+
+procedure TPackPackageDefinitionTests.Pack_Warns_When_A_Package_Definition_Exclude_Matches_No_File;
+var
+  workDir : string;
+  logger : TTestLogger;
+  loggerIntf : ILogger;
+begin
+  logger := TTestLogger.Create;
+  loggerIntf := logger;
+  workDir := MakeWorkDir;
+  try
+    //'Foo' has no extension, so it matches no file - Foo.pas would be compiled into GenR anyway.
+    WritePackageDefinitionSpec(workDir, '["Test*.pas", "Foo"]');
+    Assert.IsTrue(PackSpec(TPath.Combine(workDir, 'test.dspec.yaml'), workDir, TPath.Combine(workDir, 'out'), loggerIntf),
+                  'an exclude that matches nothing does not fail the pack');
+    Assert.IsTrue(logger.HasWarning(TWarningCode.W6104_PatternMatchedNoFiles), logger.Messages.Text);
+    Assert.Contains(logger.Messages.Text, '[Foo]', true, 'the warning names the exclude : ' + logger.Messages.Text);
+    Assert.Contains(logger.Messages.Text, 'packages/GenR.dproj', true, 'and its package definition : ' + logger.Messages.Text);
+    Assert.DoesNotContain(logger.Messages.Text, '[Test*.pas]', true, 'Test*.pas matched Test.Foo.pas : ' + logger.Messages.Text);
+  finally
+    Cleanup(workDir);
+  end;
+end;
+
+procedure TPackPackageDefinitionTests.Pack_Does_Not_Warn_When_Every_Exclude_Matches;
+var
+  workDir : string;
+  logger : TTestLogger;
+  loggerIntf : ILogger;
+begin
+  logger := TTestLogger.Create;
+  loggerIntf := logger;
+  workDir := MakeWorkDir;
+  try
+    //both match Test.Foo.pas - the second counts as matched even though the first already excluded the file.
+    WritePackageDefinitionSpec(workDir, '["Test*.pas", "Test.Foo.pas"]');
+    Assert.IsTrue(PackSpec(TPath.Combine(workDir, 'test.dspec.yaml'), workDir, TPath.Combine(workDir, 'out'), loggerIntf), 'pack');
+    Assert.IsFalse(logger.HasWarning(TWarningCode.W6104_PatternMatchedNoFiles), logger.Messages.Text);
+  finally
+    Cleanup(workDir);
+  end;
+end;
+
+procedure TPackPackageDefinitionTests.Pack_Resolves_Variables_In_Package_Definitions;
 var
   workDir : string;
   specFile : string;
@@ -797,5 +883,6 @@ initialization
   TDUnitX.RegisterTestFixture(TBuildHookPackTests);
   TDUnitX.RegisterTestFixture(TPackPathTests);
   TDUnitX.RegisterTestFixture(TPackOutputTests);
+  TDUnitX.RegisterTestFixture(TPackPackageDefinitionTests);
 
 end.

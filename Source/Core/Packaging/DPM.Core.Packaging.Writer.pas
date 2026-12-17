@@ -107,6 +107,11 @@ type
 
     procedure ValidateBuildEntries(const basePath : string; const template : ISpecTemplate; const antPattern : IAntPattern);
 
+    /// <summary> The file names (no folder) of the packed files a package definition's file globs match -
+    /// what the install time generator gathers from the extracted package. Each glob is a folder and a file
+    /// mask, matched in that folder only. Call once the globs are archive-relative (ToEffectiveRelative). </summary>
+    function PackedPackageDefinitionFiles(const packageDef : ISpecPackageDefinition) : IList<string>;
+
     /// <summary> Rejects any package that declares a reserved/banned IDE environment variable name. </summary>
     function ValidateEnvironmentVariables(const spec : IPackageSpec) : boolean;
 
@@ -152,6 +157,7 @@ uses
   DPM.Core.Utils.PE,
   DPM.Core.Utils.Strings,
   DPM.Core.Utils.Path,
+  DPM.Core.Project.Prepare.SourceFiles,
   DPM.Core.Diagnostics;
 
 { TPackageWriter }
@@ -878,6 +884,42 @@ begin
   end;
 end;
 
+function TPackageWriter.PackedPackageDefinitionFiles(const packageDef : ISpecPackageDefinition) : IList<string>;
+var
+  i : integer;
+  glob : string;
+  globFolder : string;
+  globMask : string;
+  archivePath : string;
+  path : string;
+begin
+  result := TCollections.CreateList<string>;
+  for i := 0 to packageDef.Files.Count - 1 do
+  begin
+    //the same split TPrepareSourceGatherer.GatherFromPatterns makes at install time - a folder relative to
+    //the package root and a file mask, '*.pas' when there is none.
+    glob := StringReplace(Trim(packageDef.Files[i]), '/', '\', [rfReplaceAll]);
+    if TStringUtils.StartsWith(glob, '.\') then
+      Delete(glob, 1, 2);
+    while TStringUtils.StartsWith(glob, '\') do
+      Delete(glob, 1, 1);
+    globFolder := ExtractFilePath(glob);
+    globMask := ExtractFileName(glob);
+    if globMask = '' then
+      globMask := '*.pas';
+
+    for archivePath in FArchivePaths do
+    begin
+      path := archivePath;
+      while TStringUtils.StartsWith(path, '\') do
+        Delete(path, 1, 1);
+      if SameText(ExtractFilePath(path), globFolder) and MatchesMask(ExtractFileName(path), globMask) and
+         TPrepareSourceGatherer.ShouldIncludeSourceFile(path) then
+        result.Add(ExtractFileName(path));
+    end;
+  end;
+end;
+
 function TPackageWriter.InternalWritePackage(const outputFolder : string; const targetPlatform : ISpecTargetPlatform; const spec : IPackageSpec; const version : TPackageVersion;
                                              const basePath : string; const variables : TStringList) : boolean;
 var
@@ -1010,6 +1052,13 @@ begin
       for i := 0 to packageDef.Files.Count - 1 do
         packageDef.Files[i] := ToEffectiveRelative(basePath, packageDef.Files[i]);
     end;
+
+    //An exclude that matches none of the packed files fails quietly at install - the file it was meant for is
+    //compiled into the generated package anyway. Say so now, while the author can fix it. The install time
+    //generator gives the same warning.
+    for packageDef in template.PackageDefinitions do
+      TPrepareSourceGatherer.WarnUnmatchedExcludes(FLogger, packageDef.Project, PackedPackageDefinitionFiles(packageDef),
+                                                   packageDef.Exclude, nil);
 
     //Re-home any copyToLib-flagged source entries into the template-level copyToLib list before we
     //drop the source entries. The matched files are already in the archive (packed by their own source

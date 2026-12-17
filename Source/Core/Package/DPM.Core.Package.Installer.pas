@@ -1285,10 +1285,12 @@ begin
   // before building. This runs only on the compile path (the BOM short-circuit above already
   // returned when nothing changed), so we don't regenerate on every no-op install. The build/design
   // entry `project` paths must match the definition paths so both resolve to the same cache file.
+  // Only the definitions for the platform being built now are generated - each platform's pass
+  // generates its own.
   if (FPackageGenerator <> nil) and template.PackageDefinitions.Any then
   begin
     if not FPackageGenerator.Generate(cancellationToken, packageSpec, template, packagePath,
-          Compiler.compilerVersion, packageSpec.TargetPlatform.Platforms) then
+          Compiler.compilerVersion, packageSpec.TargetPlatform.Platforms, effectivePlatform) then
       exit(false);
   end;
 

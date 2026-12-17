@@ -41,6 +41,13 @@ type
   published
     procedure Runtime_Generates_Dpk_And_Dproj;
     procedure Runtime_Excludes_Matching_Files;
+    //an exclude is matched against the whole file name - 'Test.Foo' (no extension) excludes nothing, and says so.
+    procedure Exclude_That_Matches_No_File_Warns;
+    procedure Excludes_That_Match_A_File_Do_Not_Warn;
+    //the installer builds one platform at a time - a definition that is not for that platform is left alone,
+    //its files not even gathered. One that is lists all its platforms, whichever of them is being built.
+    procedure Definition_For_Another_Platform_Is_Not_Generated;
+    procedure Definition_Is_Generated_For_A_Platform_It_Names;
     procedure Design_Kind_Inferred_From_Designide;
     procedure Explicit_Kind_Overrides_Inference;
     procedure Generated_Dproj_Guid_Is_Deterministic;
@@ -131,17 +138,31 @@ begin
   result := spec;
 end;
 
-function RunGenerator(const spec : IPackageSpec; const root : string) : boolean;
+//generates for the spec's targetPlatform (Win32 + Win64) while buildPlatform is being built.
+function RunGenerator(const spec : IPackageSpec; const root : string; const logger : ILogger; const buildPlatform : TDPMPlatform) : boolean; overload;
 var
   generator : IPackageProjectGenerator;
   token : ICancellationToken;
   template : ISpecTemplate;
 begin
-  generator := TPackageProjectGenerator.Create(TTestLogger.Create);
+  generator := TPackageProjectGenerator.Create(logger);
   token := TCancellationTokenSourceFactory.Create.Token;
   template := spec.FindTemplate('default');
   result := generator.Generate(token, spec, template, root, TCompilerVersion.Delphi12_0,
-                               [TDPMPlatform.Win32, TDPMPlatform.Win64]);
+                               [TDPMPlatform.Win32, TDPMPlatform.Win64], buildPlatform);
+end;
+
+function RunGenerator(const spec : IPackageSpec; const root : string; const logger : ILogger) : boolean; overload;
+begin
+  result := RunGenerator(spec, root, logger, TDPMPlatform.Win32);
+end;
+
+function RunGenerator(const spec : IPackageSpec; const root : string) : boolean; overload;
+var
+  logger : ILogger;
+begin
+  logger := TTestLogger.Create;
+  result := RunGenerator(spec, root, logger);
 end;
 
 procedure TPackageGeneratorTests.Runtime_Generates_Dpk_And_Dproj;
@@ -188,6 +209,102 @@ begin
   dpk := ReadGenerated('pkg\GenR.dpk');
   Assert.IsTrue(Pos('Foo in', dpk) > 0, 'Foo included');
   Assert.IsTrue(Pos('Test.Foo in', dpk) = 0, 'Test.Foo must be excluded');
+end;
+
+procedure TPackageGeneratorTests.Exclude_That_Matches_No_File_Warns;
+var
+  spec : IPackageSpec;
+  logger : TTestLogger;
+  loggerIntf : ILogger;
+  dpk : string;
+begin
+  spec := MakeSpec(
+    '      - project: ./pkg/GenR.dproj'#13#10 +
+    '        kind: runtime'#13#10 +
+    '        files: [./src/*.pas]'#13#10 +
+    '        exclude: ["Test.Foo"]'#13#10) as IPackageSpec;
+  logger := TTestLogger.Create;
+  loggerIntf := logger;
+
+  Assert.IsTrue(RunGenerator(spec, FRoot, loggerIntf), 'an exclude that matches nothing is not a failure');
+  Assert.IsTrue(logger.HasWarning(TWarningCode.W6104_PatternMatchedNoFiles), logger.Messages.Text);
+  Assert.Contains(logger.Messages.Text, '[Test.Foo]', true, 'the warning names the exclude');
+  Assert.Contains(logger.Messages.Text, 'pkg/GenR.dproj', true, 'and its package definition : ' + logger.Messages.Text);
+  dpk := ReadGenerated('pkg\GenR.dpk');
+  Assert.IsTrue(Pos('Test.Foo in', dpk) > 0, 'Test.Foo is still in the package - the exclude did not match it');
+end;
+
+procedure TPackageGeneratorTests.Excludes_That_Match_A_File_Do_Not_Warn;
+var
+  spec : IPackageSpec;
+  logger : TTestLogger;
+  loggerIntf : ILogger;
+begin
+  //both entries match Test.Foo.pas - the second must not be reported because the first matched it too.
+  spec := MakeSpec(
+    '      - project: ./pkg/GenR.dproj'#13#10 +
+    '        kind: runtime'#13#10 +
+    '        files: [./src/*.pas]'#13#10 +
+    '        exclude: ["Test*.pas", "Test.Foo.pas"]'#13#10) as IPackageSpec;
+  logger := TTestLogger.Create;
+  loggerIntf := logger;
+
+  Assert.IsTrue(RunGenerator(spec, FRoot, loggerIntf), 'generator should succeed');
+  Assert.IsFalse(logger.HasWarning(TWarningCode.W6104_PatternMatchedNoFiles), logger.Messages.Text);
+end;
+
+procedure TPackageGeneratorTests.Definition_For_Another_Platform_Is_Not_Generated;
+var
+  spec : IPackageSpec;
+  logger : TTestLogger;
+  loggerIntf : ILogger;
+begin
+  spec := MakeSpec(
+    '      - project: ./pkg/GenR.dproj'#13#10 +
+    '        kind: runtime'#13#10 +
+    '        files: [./src/*.pas]'#13#10 +
+    '        platforms: [Win64]'#13#10) as IPackageSpec;
+  logger := TTestLogger.Create;
+  loggerIntf := logger;
+
+  Assert.IsTrue(RunGenerator(spec, FRoot, loggerIntf, TDPMPlatform.Win32), 'nothing to generate is not a failure');
+  Assert.IsFalse(TFile.Exists(TPath.Combine(FRoot, 'pkg\GenR.dproj')), 'a Win64 only definition is not generated for Win32');
+  Assert.IsFalse(TFile.Exists(TPath.Combine(FRoot, 'pkg\GenR.dpk')), 'nor its dpk');
+  Assert.DoesNotContain(logger.Messages.Text, 'Source pattern', true, 'its files are not gathered : ' + logger.Messages.Text);
+  Assert.AreEqual(0, logger.WarningCount, 'Win64 is one of the targetPlatform''s platforms - nothing to warn about : ' + logger.Messages.Text);
+end;
+
+procedure TPackageGeneratorTests.Definition_Is_Generated_For_A_Platform_It_Names;
+var
+  spec : IPackageSpec;
+  logger : ILogger;
+  dproj : string;
+  first : string;
+begin
+  //a local - created inline into RunGenerator's const parameter it would never be released.
+  logger := TTestLogger.Create;
+  spec := MakeSpec(
+    '      - project: ./pkg/GenR.dproj'#13#10 +
+    '        kind: runtime'#13#10 +
+    '        files: [./src/*.pas]'#13#10 +
+    '        platforms: [Win64]'#13#10 +
+    '      - project: ./pkg/GenAll.dproj'#13#10 +
+    '        kind: runtime'#13#10 +
+    '        files: [./src/*.pas]'#13#10) as IPackageSpec;
+
+  Assert.IsTrue(RunGenerator(spec, FRoot, logger, TDPMPlatform.Win64), 'generator should succeed');
+  dproj := ReadGenerated('pkg\GenR.dproj');
+  Assert.IsTrue(Pos('<Platform value="Win64">true</Platform>', dproj) > 0, 'Win64 platform present');
+  Assert.IsTrue(Pos('<Platform value="Win32">true</Platform>', dproj) = 0, 'Win32 is not one of the definition''s platforms');
+
+  //no override - every targetPlatform platform, though only Win32 is being built.
+  Assert.IsTrue(RunGenerator(spec, FRoot, logger, TDPMPlatform.Win32), 'generator should succeed');
+  first := ReadGenerated('pkg\GenAll.dproj');
+  Assert.IsTrue(Pos('<Platform value="Win32">true</Platform>', first) > 0, 'Win32 platform present');
+  Assert.IsTrue(Pos('<Platform value="Win64">true</Platform>', first) > 0, 'Win64 platform present');
+  //and the same project whichever platform triggered it.
+  Assert.IsTrue(RunGenerator(spec, FRoot, logger, TDPMPlatform.Win64), 'generator should succeed');
+  Assert.AreEqual(first, ReadGenerated('pkg\GenAll.dproj'), 'generated the same for Win32 and Win64');
 end;
 
 procedure TPackageGeneratorTests.Design_Kind_Inferred_From_Designide;
@@ -276,7 +393,7 @@ begin
   generator := TPackageProjectGenerator.Create(loggerIntf);
   try
     Assert.IsFalse(generator.Generate(TCancellationTokenSourceFactory.Create.Token, spec, spec.FindTemplate('default'), FRoot,
-                                      TCompilerVersion.Delphi12_0, [TDPMPlatform.Win32, TDPMPlatform.Win64]),
+                                      TCompilerVersion.Delphi12_0, [TDPMPlatform.Win32, TDPMPlatform.Win64], TDPMPlatform.Win32),
                    'generator must refuse a project outside the package');
     Assert.IsFalse(TDirectory.Exists(outsideFolder), 'nothing may be written outside the package folder');
     Assert.IsTrue(logger.HasError(TErrorCode.E5008_PackageProjectGenerationFailed), logger.Messages.Text);

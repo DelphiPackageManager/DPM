@@ -46,14 +46,18 @@ uses
 type
   IPackageProjectGenerator = interface
     ['{1B9F2C77-3A4D-4E61-8F0A-7C5D2E9B4A18}']
-    //Generate every `package definitions` project declared by the given template into
-    //packagePath (the cache version folder). compiler/targetPlatforms come from the
-    //resolved targetPlatform. Returns false on a hard error (a definition whose file
-    //globs matched nothing, or a write failure); true when there's nothing to do or all
-    //definitions were written.
+    //Generate the `package definitions` projects declared by the given template into
+    //packagePath (the cache version folder) that buildPlatform - the platform the installer
+    //is building now - needs. compiler/targetPlatforms come from the resolved targetPlatform.
+    //A definition's platforms are targetPlatforms narrowed by its override; one whose
+    //platforms don't include buildPlatform is skipped before its files are gathered. A
+    //generated project lists all its platforms, whichever of them is being built.
+    //Returns false on a hard error (a definition whose file globs matched nothing, or a
+    //write failure); true when there's nothing to do or all definitions were written.
     function Generate(const cancellationToken : ICancellationToken; const spec : IPackageSpec;
                       const template : ISpecTemplate; const packagePath : string;
-                      const compiler : TCompilerVersion; const targetPlatforms : TDPMPlatforms) : boolean;
+                      const compiler : TCompilerVersion; const targetPlatforms : TDPMPlatforms;
+                      const buildPlatform : TDPMPlatform) : boolean;
   end;
 
   TPackageProjectGenerator = class(TInterfacedObject, IPackageProjectGenerator)
@@ -62,7 +66,8 @@ type
   protected
     function Generate(const cancellationToken : ICancellationToken; const spec : IPackageSpec;
                       const template : ISpecTemplate; const packagePath : string;
-                      const compiler : TCompilerVersion; const targetPlatforms : TDPMPlatforms) : boolean;
+                      const compiler : TCompilerVersion; const targetPlatforms : TDPMPlatforms;
+                      const buildPlatform : TDPMPlatform) : boolean;
   public
     constructor Create(const logger : ILogger);
   end;
@@ -126,7 +131,8 @@ end;
 
 function TPackageProjectGenerator.Generate(const cancellationToken : ICancellationToken; const spec : IPackageSpec;
                                            const template : ISpecTemplate; const packagePath : string;
-                                           const compiler : TCompilerVersion; const targetPlatforms : TDPMPlatforms) : boolean;
+                                           const compiler : TCompilerVersion; const targetPlatforms : TDPMPlatforms;
+                                           const buildPlatform : TDPMPlatform) : boolean;
 var
   i, k : integer;
   def : ISpecPackageDefinition;
@@ -136,6 +142,7 @@ var
   folderPath : string;
   projectName : string;
   absoluteSources : IList<TPrepareSourceFile>;
+  candidateNames : IList<string>;
   relativeSources : IList<TPrepareSourceFile>;
   relEntry : TPrepareSourceFile;
   kind : TPrepareProjectKind;
@@ -157,6 +164,29 @@ begin
     def := template.PackageDefinitions[i];
     if (def = nil) or (Trim(def.Project) = '') then
       continue;
+
+    //entry override intersected with the targetPlatform set; empty override = use the
+    //targetPlatform set as-is. An empty intersection means the override only named
+    //platforms the targetPlatform doesn't support - skip + warn rather than emit a
+    //dproj with no platforms.
+    if def.Platforms <> [] then
+      effectivePlatforms := targetPlatforms * def.Platforms
+    else
+      effectivePlatforms := targetPlatforms;
+
+    if effectivePlatforms = [] then
+    begin
+      FLogger.Warning(TWarningCode.W5017_PackageDefinitionHasNoPlatforms, 'The package definition [' + def.Project + '] has no platforms after intersecting its platforms with the targetPlatform - skipping it.');
+      continue;
+    end;
+
+    //not needed for the platform being built - its own platforms' passes generate it. Checked before
+    //anything is resolved or gathered, so a definition is only ever processed for a platform it names.
+    if not (buildPlatform in effectivePlatforms) then
+    begin
+      FLogger.Debug('Skipping the package definition [' + def.Project + '] - it is not for ' + DPMPlatformToString(buildPlatform) + '.');
+      continue;
+    end;
 
     //resolve the project path (variables + separators) and split into folder + name.
     //combined against packagePath the same way the installer's build loop combines
@@ -181,13 +211,15 @@ begin
 
     //expand the definition's file globs (relative to the package cache root) applying
     //its exclude patterns, then make each path relative to the generated dproj's folder.
-    absoluteSources := TPrepareSourceGatherer.GatherFromPatterns(FLogger, packagePath, def.Files, def.Exclude, variables);
+    candidateNames := TCollections.CreateList<string>;
+    absoluteSources := TPrepareSourceGatherer.GatherFromPatterns(FLogger, packagePath, def.Files, def.Exclude, variables, candidateNames);
     if absoluteSources.Count = 0 then
     begin
       FLogger.Error(TErrorCode.E5008_PackageProjectGenerationFailed, 'The package definition [' + def.Project + '] matched no source files - unable to generate its package project.');
       result := false;
       continue;
     end;
+    TPrepareSourceGatherer.WarnUnmatchedExcludes(FLogger, def.Project, candidateNames, def.Exclude, variables);
 
     relativeSources := TCollections.CreateList<TPrepareSourceFile>;
     for k := 0 to absoluteSources.Count - 1 do
@@ -199,21 +231,6 @@ begin
 
     kind := ResolveKind(def);
     requires := FilterRequires(def);
-
-    //entry override intersected with the targetPlatform set; empty override = use the
-    //targetPlatform set as-is. An empty intersection means the override only named
-    //platforms the targetPlatform doesn't support - skip + warn rather than emit a
-    //dproj with no platforms.
-    if def.Platforms <> [] then
-      effectivePlatforms := targetPlatforms * def.Platforms
-    else
-      effectivePlatforms := targetPlatforms;
-
-    if effectivePlatforms = [] then
-    begin
-      FLogger.Warning(TWarningCode.W5017_PackageDefinitionHasNoPlatforms, 'The package definition [' + def.Project + '] has no platforms after intersecting its platforms with the targetPlatform - skipping it.');
-      continue;
-    end;
 
     TDirectory.CreateDirectory(folderPath);
     dpkPath := TPath.Combine(folderPath, projectName + '.dpk');
