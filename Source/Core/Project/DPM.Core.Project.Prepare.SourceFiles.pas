@@ -71,12 +71,13 @@ type
     //Expand each glob in patterns (relative to baseDir) into absolute source files,
     //filter to package-able extensions, dedupe, attach form names, and drop anything
     //matching an exclude glob (matched against the file name). exclude may be nil/empty.
-    //candidates, when given, receives the file name of every package-able file the globs
+    //candidates, when not nil, receives the file name of every package-able file the globs
     //matched, excluded or not - what WarnUnmatchedExcludes checks the excludes against.
+    //(No '= nil' default - XE2 rejects one on a generic interface parameter with E2086.)
     class function GatherFromPatterns(const logger : ILogger; const baseDir : string;
                                       const patterns, exclude : IList<string>;
                                       const variables : IDictionary<string, string>;
-                                      const candidates : IList<string> = nil) : IList<TPrepareSourceFile>; static;
+                                      const candidates : IList<string>) : IList<TPrepareSourceFile>; static;
 
     //Warns (W6104) about each exclude entry of the package definition projectPath that matches none of
     //fileNames (file names, no folder). An exclude that matches nothing fails quietly - the file it was

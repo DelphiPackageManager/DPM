@@ -313,7 +313,7 @@ begin
   end;
 
   variables := BuildVariables(spec, compiler);
-  result := TPrepareSourceGatherer.GatherFromPatterns(FLogger, specDir, patterns, nil, variables);
+  result := TPrepareSourceGatherer.GatherFromPatterns(FLogger, specDir, patterns, nil, variables, nil);
 end;
 
 function TPreparePackageFolders.MakeRelativePath(const fromDir, toPath : string) : string;
