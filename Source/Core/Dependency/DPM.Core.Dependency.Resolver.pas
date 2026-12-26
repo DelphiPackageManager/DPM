@@ -175,6 +175,7 @@ type
     procedure CheckCycles;
     procedure ValidateResolvedDependencies;
     function VersionListKey(const packageId : string; const range : TVersionRange; const tier : string) : string;
+    function IncludePrerelease(const range : TVersionRange) : boolean;
   public
     constructor Create(const logger : ILogger; const repositoryManager : IPackageRepositoryManager; const packageCache : IPackageCache;
                        const cancellationToken : ICancellationToken; const context : TResolverContext; const preRelease : boolean;
@@ -262,7 +263,16 @@ end;
 function TResolveSearch.VersionListKey(const packageId : string; const range : TVersionRange; const tier : string) : string;
 begin
   //keyed by the range looked up with - a lookup for a narrow range must not stand in for a wider one.
-  result := LowerCase(packageId) + '|' + CompilerToString(FContext.CompilerVersion) + '|' + BoolToStr(FPreRelease, true) + '|' + tier + '|' + range.ToString;
+  result := LowerCase(packageId) + '|' + CompilerToString(FContext.CompilerVersion) + '|' + BoolToStr(IncludePrerelease(range), true) + '|' + tier + '|' + range.ToString;
+end;
+
+function TResolveSearch.IncludePrerelease(const range : TVersionRange) : boolean;
+begin
+  //a range whose bound is a prerelease asks for prereleases (as NuGet does) - a stable package may depend
+  //on 1.0.0-beta without the user passing --prerelease. Only that range is affected, not the whole resolve.
+  result := FPreRelease or
+            ((not range.MinVersion.IsEmpty) and (not range.MinVersion.IsStable)) or
+            ((not range.MaxVersion.IsEmpty) and (not range.MaxVersion.IsStable));
 end;
 
 function TResolveSearch.Run : boolean;
@@ -572,7 +582,7 @@ begin
       key := VersionListKey(dependency.Id, dependency.VersionRange, 'cache');
       if not FContext.TryGetVersionList(key, versions) then
       begin
-        versions := FPackageCache.GetCachedPackageVersionsWithDependencies(FCancellationToken, dependency.Id, FContext.CompilerVersion, dependency.VersionRange, FPreRelease);
+        versions := FPackageCache.GetCachedPackageVersionsWithDependencies(FCancellationToken, dependency.Id, FContext.CompilerVersion, dependency.VersionRange, IncludePrerelease(dependency.VersionRange));
         if versions = nil then
           versions := TCollections.CreateList<IPackageInfo>;
         FContext.CacheVersionList(key, versions);
@@ -585,7 +595,7 @@ begin
       key := VersionListKey(dependency.Id, dependency.VersionRange, 'repo');
       if not FContext.TryGetVersionList(key, versions) then
       begin
-        versions := FRepositoryManager.GetPackageVersionsWithDependencies(FCancellationToken, FContext.CompilerVersion, dependency.Id, dependency.VersionRange, FPreRelease);
+        versions := FRepositoryManager.GetPackageVersionsWithDependencies(FCancellationToken, FContext.CompilerVersion, dependency.Id, dependency.VersionRange, IncludePrerelease(dependency.VersionRange));
         unavailable := FRepositoryManager.UnavailableSources;
         if FCancellationToken.IsCancelled then
         begin

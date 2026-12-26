@@ -93,6 +93,15 @@ type
     procedure Prerelease_Allowed_When_Parent_Is_Prerelease;
 
     [Test]
+    procedure Prerelease_Allowed_When_Dependency_Pins_A_Prerelease;
+
+    [Test]
+    procedure Prerelease_Allowed_When_Dependency_Range_Has_Prerelease_Bound;
+
+    [Test]
+    procedure Prerelease_Dependency_Of_Stable_Transient_Resolves;
+
+    [Test]
     procedure PreferredVersion_Missing_From_Cache_Falls_Through;
 
     [Test]
@@ -835,6 +844,109 @@ begin
     if SameText(info.Id, 'C') then
       selectedC := info.Version;
   Assert.AreEqual('1.0.5-beta', selectedC.ToStringNoMeta, 'prerelease parent should allow prerelease transient');
+end;
+
+procedure TDependencyResolverTests.Prerelease_Allowed_When_Dependency_Pins_A_Prerelease;
+var
+  cStable, cBeta : IPackageInfo;
+  a : IPackageInfo;
+  projectRefs : IList<IPackageReference>;
+  resolved : IList<IPackageInfo>;
+  graph : IPackageReference;
+  ok : boolean;
+  info : IPackageInfo;
+  selectedC : TPackageVersion;
+begin
+  // A is stable and Prerelease=false, but A's dspec asks for exactly C 1.0.5-beta. The range itself names
+  // a prerelease, so prereleases of C are eligible for it (as NuGet does) - no --prerelease needed.
+  cStable := MakeInfo('C', '1.0.4', []);
+  cBeta := MakeInfo('C', '1.0.5-beta', []);
+  a := MakeInfo('A', '1.0.0', [MakeDep('C', '1.0.5-beta')]);
+
+  FRepo.SetVersions('C', ListOf([cStable, cBeta]));
+
+  projectRefs := TCollections.CreateList<IPackageReference>;
+  ok := FResolver.ResolveForInstall(FCancellation, cTestCompiler, cTestProject, FOptions, a, projectRefs, graph, resolved);
+
+  Assert.IsTrue(ok, 'a dependency pinned to a prerelease must resolve without the prerelease option');
+  selectedC := MakeVersion('0.0.0');
+  for info in resolved do
+    if SameText(info.Id, 'C') then
+      selectedC := info.Version;
+  Assert.AreEqual('1.0.5-beta', selectedC.ToStringNoMeta, 'the pinned prerelease should be selected');
+end;
+
+procedure TDependencyResolverTests.Prerelease_Allowed_When_Dependency_Range_Has_Prerelease_Bound;
+var
+  cStable, cBeta, cBeta2 : IPackageInfo;
+  a : IPackageInfo;
+  projectRefs : IList<IPackageReference>;
+  resolved : IList<IPackageInfo>;
+  graph : IPackageReference;
+  ok : boolean;
+  info : IPackageInfo;
+  selectedC : TPackageVersion;
+begin
+  // A is stable, its range on C starts at a prerelease. Prereleases are eligible for that range, so the
+  // newest in range (1.0.6-beta) is picked.
+  cStable := MakeInfo('C', '1.0.4', []);
+  cBeta := MakeInfo('C', '1.0.5-beta', []);
+  cBeta2 := MakeInfo('C', '1.0.6-beta', []);
+  a := MakeInfo('A', '1.0.0', [MakeDep('C', '[1.0.5-beta,1.0.9]')]);
+
+  FRepo.SetVersions('C', ListOf([cStable, cBeta, cBeta2]));
+
+  projectRefs := TCollections.CreateList<IPackageReference>;
+  ok := FResolver.ResolveForInstall(FCancellation, cTestCompiler, cTestProject, FOptions, a, projectRefs, graph, resolved);
+
+  Assert.IsTrue(ok, 'a range with a prerelease bound must resolve without the prerelease option');
+  selectedC := MakeVersion('0.0.0');
+  for info in resolved do
+    if SameText(info.Id, 'C') then
+      selectedC := info.Version;
+  Assert.AreEqual('1.0.6-beta', selectedC.ToStringNoMeta, 'the newest prerelease in range should be selected');
+end;
+
+procedure TDependencyResolverTests.Prerelease_Dependency_Of_Stable_Transient_Resolves;
+var
+  b, dStable, dBeta, eStable, eBeta : IPackageInfo;
+  a : IPackageInfo;
+  projectRefs : IList<IPackageReference>;
+  resolved : IList<IPackageInfo>;
+  graph : IPackageReference;
+  ok : boolean;
+  info : IPackageInfo;
+  selectedD : TPackageVersion;
+  selectedE : TPackageVersion;
+begin
+  // A (stable) -> B (stable) -> D 2.0.0-rc1 (pinned prerelease) and E [1.0.0,] (stable range).
+  // Only D's range allows prereleases - E still resolves to its stable version.
+  dStable := MakeInfo('D', '1.9.0', []);
+  dBeta := MakeInfo('D', '2.0.0-rc1', []);
+  eStable := MakeInfo('E', '1.0.0', []);
+  eBeta := MakeInfo('E', '1.1.0-beta', []);
+  b := MakeInfo('B', '1.0.0', [MakeDep('D', '2.0.0-rc1'), MakeDep('E', '[1.0.0,]')]);
+  a := MakeInfo('A', '1.0.0', [MakeDep('B', '[1.0.0,]')]);
+
+  FRepo.SetVersions('B', ListOf([b]));
+  FRepo.SetVersions('D', ListOf([dStable, dBeta]));
+  FRepo.SetVersions('E', ListOf([eStable, eBeta]));
+
+  projectRefs := TCollections.CreateList<IPackageReference>;
+  ok := FResolver.ResolveForInstall(FCancellation, cTestCompiler, cTestProject, FOptions, a, projectRefs, graph, resolved);
+
+  Assert.IsTrue(ok, 'a transient pinned to a prerelease must resolve without the prerelease option');
+  selectedD := MakeVersion('0.0.0');
+  selectedE := MakeVersion('0.0.0');
+  for info in resolved do
+  begin
+    if SameText(info.Id, 'D') then
+      selectedD := info.Version;
+    if SameText(info.Id, 'E') then
+      selectedE := info.Version;
+  end;
+  Assert.AreEqual('2.0.0-rc1', selectedD.ToStringNoMeta, 'the pinned prerelease should be selected');
+  Assert.AreEqual('1.0.0', selectedE.ToStringNoMeta, 'a stable range must still exclude prereleases');
 end;
 
 procedure TDependencyResolverTests.PreferredVersion_Missing_From_Cache_Falls_Through;

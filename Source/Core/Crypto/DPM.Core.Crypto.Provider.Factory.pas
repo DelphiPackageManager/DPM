@@ -40,6 +40,10 @@ type
   // ISigningProvider. Returns nil on a configuration error (already logged).
   TSigningProviderFactory = class
   public
+    // False, with the reason in error, when the options lack what the selected
+    // provider needs (or name a PFX file that does not exist). Does no network
+    // or certificate store access, so the GUI can call it before packing.
+    class function CheckOptions(const options : TSignOptions; out error : string) : boolean; static;
     class function CreateProvider(const logger : ILogger;
                                   const x509 : IX509Service;
                                   const options : TSignOptions) : ISigningProvider; static;
@@ -58,6 +62,46 @@ uses
 
 { TSigningProviderFactory }
 
+class function TSigningProviderFactory.CheckOptions(const options : TSignOptions; out error : string) : boolean;
+begin
+  error := '';
+  case options.Provider of
+    spKeyVault :
+      begin
+        if options.VaultUrl = '' then
+          error := 'The Azure Key Vault URL is empty.'
+        else if options.CertName = '' then
+          error := 'The Azure Key Vault certificate name is empty.'
+        else if options.TenantId = '' then
+          error := 'The Azure Key Vault tenant id is empty.'
+        else if options.ClientId = '' then
+          error := 'The Azure Key Vault client id is empty.'
+        else if (options.ClientSecret = '') and (options.ClientSecretEnv = '') then
+          error := 'The Azure Key Vault client secret is empty.'
+        else if (options.ClientSecret = '') and (GetEnvironmentVariable(options.ClientSecretEnv) = '') then
+          error := 'The Azure Key Vault client secret is empty - set it directly or with the ' + options.ClientSecretEnv + ' environment variable.';
+      end;
+    spSignotaur :
+      begin
+        if options.SignotaurEndpoint = '' then
+          error := 'The Signotaur server URL is empty.'
+        else if (options.SignotaurApiKey = '') and (options.SignotaurApiKeyEnv = '') then
+          error := 'The Signotaur api key is empty.'
+        else if (options.SignotaurApiKey = '') and (GetEnvironmentVariable(options.SignotaurApiKeyEnv) = '') then
+          error := 'The Signotaur api key environment variable ' + options.SignotaurApiKeyEnv + ' is not set or is empty.'
+        else if (options.Thumbprint = '') and (options.SignotaurSubject = '') and (options.SignotaurLabel = '') then
+          error := 'No Signotaur certificate was given - give its thumbprint, subject or label.';
+      end;
+  else
+    // spLocal
+    if (options.Thumbprint = '') and (options.PfxFile = '') then
+      error := 'No signing certificate was given - give a certificate thumbprint (Windows certificate store) or a PFX file.'
+    else if (options.Thumbprint = '') and (not FileExists(options.PfxFile)) then
+      error := 'The PFX file [' + options.PfxFile + '] does not exist.';
+  end;
+  result := error = '';
+end;
+
 class function TSigningProviderFactory.CreateProvider(const logger : ILogger;
                                                       const x509 : IX509Service;
                                                       const options : TSignOptions) : ISigningProvider;
@@ -69,8 +113,15 @@ var
   kvOpts : TKeyVaultOptions;
   signotaurOpts : TSignotaurOptions;
   tokenSvc : IAzureAccessTokenService;
+  error : string;
 begin
   result := nil;
+
+  if not CheckOptions(options, error) then
+  begin
+    logger.Error(TErrorCode.E7101_SigningProviderUnavailable, error);
+    exit;
+  end;
 
   case options.Provider of
     spKeyVault :

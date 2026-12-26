@@ -338,6 +338,7 @@
         <DCCReference Include="Tests\DPM.Core.Tests.Utils.Files.pas"/>
         <DCCReference Include="Tests\DPM.Core.Tests.Crypto.Chain.pas"/>
         <DCCReference Include="Tests\DPM.Core.Tests.Crypto.Pfx.pas"/>
+        <DCCReference Include="Tests\DPM.Core.Tests.Crypto.ProviderFactory.pas"/>
         <DCCReference Include="Tests\DPM.Core.Tests.Repository.Directory.pas"/>
         <DCCReference Include="Tests\DPM.Core.Tests.Repository.Directory.Index.pas"/>
         <DCCReference Include="Tests\DPM.Core.Tests.Repository.Manager.pas"/>

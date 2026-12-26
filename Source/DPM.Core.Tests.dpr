@@ -261,6 +261,7 @@ uses
   DPM.Core.Tests.Utils.Files in 'Tests\DPM.Core.Tests.Utils.Files.pas',
   DPM.Core.Tests.Crypto.Chain in 'Tests\DPM.Core.Tests.Crypto.Chain.pas',
   DPM.Core.Tests.Crypto.Pfx in 'Tests\DPM.Core.Tests.Crypto.Pfx.pas',
+  DPM.Core.Tests.Crypto.ProviderFactory in 'Tests\DPM.Core.Tests.Crypto.ProviderFactory.pas',
   DPM.Core.Tests.Repository.Directory in 'Tests\DPM.Core.Tests.Repository.Directory.pas',
   DPM.Core.Tests.Repository.Directory.Index in 'Tests\DPM.Core.Tests.Repository.Directory.Index.pas',
   DPM.Core.Tests.Repository.Manager in 'Tests\DPM.Core.Tests.Repository.Manager.pas',

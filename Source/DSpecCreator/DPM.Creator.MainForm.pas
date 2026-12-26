@@ -586,6 +586,7 @@ type
                                   const sinceTime : TDateTime; const signOptions : TSignOptions) : boolean;
     procedure LoadSigningSettings;
     procedure SaveSigningSettings;
+    function CheckSigningSettings : boolean;
     // Secrets are kept in Windows Credential Manager, never in the ini file.
     function ReadSecret(const target : string) : string;
     procedure WriteSecret(const target : string; const secret : string);
@@ -881,6 +882,10 @@ begin
                'three character prefix before the first dot.', mtWarning, [mbOK], 0);
     Exit;
   end;
+
+  // Signing runs after the pack - check its settings now, not after the work is done.
+  if chkEnableSigning.Checked and (not CheckSigningSettings) then
+    Exit;
 
   // Write the in-memory dspec to a temp file the core spec reader can load.
   guid := TGUID.NewGuid;
@@ -1560,6 +1565,31 @@ begin
         result.ClientSecret := edtClientSecret.Text;   // literal secret
       end;
   end;
+end;
+
+//False, having told the user why, when the Signing tab lacks what the selected provider needs.
+function TDSpecCreatorForm.CheckSigningSettings : boolean;
+var
+  signOptions : TSignOptions;
+  error : string;
+begin
+  result := false;
+  // -1 matches no provider in BuildSignOptionsFromUI - the options would be empty.
+  if (cboSigningProvider.ItemIndex < 0) or (cboSigningProvider.ItemIndex >= cboSigningProvider.Items.Count) then
+  begin
+    MessageDlg('Signing is enabled but no signing provider is selected. Select one on the Signing tab, ' +
+               'or turn signing off.', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  signOptions := BuildSignOptionsFromUI;
+  try
+    result := TSigningProviderFactory.CheckOptions(signOptions, error);
+  finally
+    signOptions.Free;
+  end;
+  if not result then
+    MessageDlg('Signing is enabled but the ' + cboSigningProvider.Text + ' settings are not complete : ' + error,
+               mtWarning, [mbOK], 0);
 end;
 
 //False, having said why, when a package could not be signed - signing was asked for, so the pack fails.
