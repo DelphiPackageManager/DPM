@@ -94,6 +94,7 @@ uses
   System.IOUtils,
   System.StrUtils,
   System.Character,
+  DPM.Core.Package.Archive,
   DPM.Core.Utils.DateTime;
 
 type
@@ -819,11 +820,7 @@ begin
       if not ValidatePath(canonical, reason) then
         raise EManifestPath.CreateFmt('Refusing to include "%s": %s', [canonical, reason]);
 
-      // RTL TBytes overload - reads from the entry's correct position. The
-      // stream overload + ms.Size/ms.Position corrupts STORED entries on Delphi
-      // 10.2 (wrong Size, and Position:=0 seeks to the archive start), which
-      // would bake a wrong size+hash into the manifest.
-      zip.Read(i, bytes);
+      bytes := ReadArchiveEntry(zip, i);
 
       entry.Path := canonical;
       entry.Size := Length(bytes);

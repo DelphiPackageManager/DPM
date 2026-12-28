@@ -234,10 +234,7 @@ begin
     begin
       if SameText(zip.FileName[i], cManifestFileName) then
       begin
-        // Use the RTL TBytes overload - it reads UncompressedSize bytes from the
-        // entry stream's correct position. See ReadSignatureBlobs for why the
-        // stream overload + ms.Size/ms.Position is unusable on Delphi 10.2.
-        zip.Read(i, bytes);
+        bytes := ReadArchiveEntry(zip, i);
         result := true;
         exit;
       end;
@@ -269,8 +266,7 @@ begin
       if StartsText(cSignatureFolder, StringReplace(name, '\', '/', [rfReplaceAll])) then
         Continue;
 
-      // RTL TBytes overload - reads the entry's bytes from the correct position.
-      zip.Read(i, bytes);
+      bytes := ReadArchiveEntry(zip, i);
       // Detect by content, not extension, so a renamed binary is still caught.
       if TPEUtils.IsPE(bytes) and (not TPEUtils.HasAuthenticodeSignature(bytes)) then
         unsigned.Add(FManifest.NormalizeToNfc(StringReplace(name, '\', '/', [rfReplaceAll])));
@@ -317,15 +313,13 @@ begin
         Continue;
       if (Length(name) > 0) and (name[Length(name)] = '/') then
         Continue;   // directory placeholder
-      // Use the RTL TBytes overload - it reads UncompressedSize bytes from the
-      // entry stream's correct position. The stream overload + ms.Size/Position
-      // is unusable on Delphi 10.2: for a STORED entry (a .p7s is incompressible
-      // so it is stored, not deflated) ms.Size is reported as bytes-to-end-of-
-      // archive AND ms.Position:=0 seeks to the start of the ARCHIVE rather than
-      // the entry, so the CMS blob is read as garbage and CryptVerifyDetached-
-      // MessageSignature fails with CRYPT_E_ASN1_BADTAG. Deflated entries return
-      // a fresh decompression stream, which is why they were never affected.
-      zip.Read(i, bytes);
+      // ReadArchiveEntry never uses the Size or Position of the entry's stream. On
+      // Delphi 10.2, for a STORED entry (a .p7s is incompressible so it is stored,
+      // not deflated) Size is bytes-to-end-of-archive AND Position:=0 seeks to the
+      // start of the ARCHIVE rather than the entry, so the CMS blob would be read
+      // as garbage and CryptVerifyDetachedMessageSignature would fail with
+      // CRYPT_E_ASN1_BADTAG.
+      bytes := ReadArchiveEntry(zip, i);
       blobs.Add(TPair<string, TBytes>.Create(name, bytes));
     end;
   finally
@@ -589,11 +583,7 @@ begin
         raise EPackageSigning.CreateFmt('Size mismatch for "%s": manifest=%d archive=%d',
           [entry.Path, entry.Size, zip.FileInfo[found].UncompressedSize]);
 
-      // RTL TBytes overload - reads from the entry's correct position. See
-      // ReadSignatureBlobs: the stream overload + ms.Size/ms.Position corrupts
-      // STORED entries on Delphi 10.2 (wrong Size, and Position:=0 seeks to the
-      // archive start), so a stored file would otherwise fail integrity there.
-      zip.Read(found, bytes);
+      bytes := ReadArchiveEntry(zip, found);
       actualHash := FHashing.HashBytes(bytes, manifest.HashAlgorithm);
       if not BytesEqual(actualHash, entry.Hash) then
         raise EPackageSigning.CreateFmt('Hash mismatch for "%s"', [entry.Path]);

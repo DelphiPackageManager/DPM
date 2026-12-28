@@ -132,10 +132,10 @@ uses
   System.IOUtils,
   System.RegularExpressions,
   System.Zip,
-  System.ZLib,
   Spring.Collections.Extensions,
   DPM.Core.Constants,
   DPM.Core.Diagnostics,
+  DPM.Core.Package.Archive,
   DPM.Core.Package.Classes,
   DPM.Core.Package.Icon,
   DPM.Core.Spec.Reader,
@@ -497,8 +497,7 @@ var
   bytes : TBytes;
   stream : TMemoryStream;
 begin
-  //the TBytes overload - the stream one is broken for STORED entries in some versions (see DPM.Core.Package.Signing).
-  zipFile.Read(index, bytes);
+  bytes := ReadArchiveEntry(zipFile, index);
   stream := TMemoryStream.Create;
   try
     if Length(bytes) > 0 then
@@ -590,56 +589,6 @@ begin
       exit(i);
 end;
 
-//The bytes of an entry - false when there are more than maxSize. Not TZipFile.Read(index, bytes) : up to Delphi 10.4
-//that reads all there is when the local header has flag bit 3, and otherwise reads the size in the local header into
-//a buffer of the size in the directory.
-function TryReadEntry(const zipFile : TZipFile; const entryIndex : integer; const maxSize : integer; out bytes : TBytes) : boolean;
-var
-  stream : TStream;
-  header : TZipHeader;
-  size : Cardinal;
-  wanted : integer;
-  total : integer;
-  count : integer;
-begin
-  bytes := nil;
-  size := zipFile.FileInfo[entryIndex].UncompressedSize;
-  if size > Cardinal(maxSize) then
-    exit(false);
-  //a stream that is not compressed goes on after the entry in those versions. One that is ends by itself, and may
-  //hold more than the directory says.
-  if TZipCompression(zipFile.FileInfo[entryIndex].CompressionMethod) = zcStored then
-    wanted := size
-  else
-    wanted := maxSize + 1;
-  SetLength(bytes, wanted);
-  total := 0;
-  zipFile.Read(entryIndex, stream, header);
-  //reads from the archive's stream, so it has to go before zipFile closes.
-  try
-    while total < wanted do
-    begin
-      count := stream.Read(bytes[total], wanted - total);
-      if count <= 0 then
-        break;
-      Inc(total, count);
-    end;
-  finally
-    stream.Free;
-  end;
-  if total > maxSize then
-  begin
-    bytes := nil;
-    exit(false);
-  end;
-  SetLength(bytes, total);
-  if Cardinal(total) <> size then
-    raise EZipException.Create('the size of an entry is not what the archive says');
-  if (total > 0) and (System.ZLib.crc32(0, @bytes[0], total) <> zipFile.FileInfo[entryIndex].CRC32) then
-    raise EZipException.Create('the checksum of an entry is not what the archive says');
-  result := true;
-end;
-
 function TDirectoryPackageRepository.GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId, packageVersion : string; const compilerVersion : TCompilerVersion) : string;
 var
   matchingFiles : IList<string>;
@@ -682,7 +631,7 @@ begin
         Logger.Verbose('The package [' + packageFileName + '] does not contain its readme [' + metadata.ReadMe + ']');
         exit;
       end;
-      if not TryReadEntry(zipFile, entryIndex, cMaxReadMeSize, bytes) then
+      if not TryReadArchiveEntry(zipFile, entryIndex, cMaxReadMeSize, bytes) then
       begin
         Logger.Verbose('The readme of [' + packageFileName + '] is too large to show');
         exit;
@@ -1382,7 +1331,7 @@ begin
           Logger.Warning(TWarningCode.W1207_PackageEntryUnreadable, 'The package file [' + fileName + '] in [' + Name + '] does not contain a ' + cPackageDspecFile + '.');
           exit;
         end;
-        zipFile.Read(cPackageDspecFile, metaBytes);
+        metaBytes := ReadArchiveEntry(zipFile, zipFile.IndexOf(cPackageDspecFile));
 
         //we will take this opportunity to extract the icon file here
         //for later use.
@@ -1393,7 +1342,7 @@ begin
         begin
           if zipFile.IndexOf(cIconFileSVG) <> -1 then
           begin
-            zipFile.Read(cIconFileSVG, iconBytes);
+            iconBytes := ReadArchiveEntry(zipFile, zipFile.IndexOf(cIconFileSVG));
             isSvg := true;
           end;
         end
@@ -1404,7 +1353,7 @@ begin
         begin
           if zipFile.IndexOf(cIconFilePNG) <> -1 then
           begin
-            zipFile.Read(cIconFilePNG, iconBytes);
+            iconBytes := ReadArchiveEntry(zipFile, zipFile.IndexOf(cIconFilePNG));
             isSvg := false;
           end;
 

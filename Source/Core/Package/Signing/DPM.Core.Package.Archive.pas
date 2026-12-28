@@ -101,10 +101,25 @@ type
 /// True for the only names allowed under signatures/ - author-N.p7s and repository-N.p7s.
 function IsCanonicalSignatureEntry(const name : string) : boolean;
 
+/// <summary>
+/// The bytes of the entry at index. Raises EZipException when its size or checksum is not what the
+/// central directory says.
+/// Use this (or TryReadArchiveEntry) and not TZipFile.Read(index, bytes). Up to Delphi 10.4 that one
+/// takes the size of the buffer from the central directory and the number of bytes to read from the
+/// entry's own header, or reads to the end of the archive when that header has flag bit 3. The stream
+/// it gives for a STORED entry can't be used alone either : in some versions its Size and Position are
+/// those of the archive.
+/// </summary>
+function ReadArchiveEntry(const zipFile : TZipFile; const index : integer) : TBytes;
+
+/// As ReadArchiveEntry, but false when the entry has more than maxSize bytes, whatever the archive says.
+function TryReadArchiveEntry(const zipFile : TZipFile; const index : integer; const maxSize : integer; out bytes : TBytes) : boolean;
+
 implementation
 
 uses
   System.StrUtils,
+  System.ZLib,
   System.Generics.Defaults,
   DPM.Core.Constants,
   DPM.Core.Utils.Path;
@@ -161,6 +176,75 @@ function IsCanonicalSignatureEntry(const name : string) : boolean;
 
 begin
   result := HasCounter(cSignatureFolderPrefix + 'author-') or HasCounter(cSignatureFolderPrefix + 'repository-');
+end;
+
+function TryReadArchiveEntry(const zipFile : TZipFile; const index : integer; const maxSize : integer; out bytes : TBytes) : boolean;
+var
+  stream : TStream;
+  header : TZipHeader;
+  size : Cardinal;
+  wanted : integer;
+  total : integer;
+  count : integer;
+  checksum : Cardinal;
+begin
+  bytes := nil;
+  size := zipFile.FileInfo[index].UncompressedSize;
+  if size > Cardinal(maxSize) then
+    exit(false);
+  //a stream that is not compressed goes on after the entry in some versions. One that is ends by itself, and may
+  //hold more than the directory says.
+  if TZipCompression(zipFile.FileInfo[index].CompressionMethod) = zcStored then
+    wanted := size
+  else
+    wanted := maxSize + 1;
+  SetLength(bytes, wanted);
+  total := 0;
+  zipFile.Read(index, stream, header);
+  //reads from the archive's stream, so it has to go before zipFile closes.
+  try
+    while total < wanted do
+    begin
+      //from XE3 to XE8 the stream of a STORED entry has only the TBytes version, the other one reads nothing. XE2 has
+      //only the other one.
+      {$IF CompilerVersion >= 24.0 }
+      count := stream.Read(bytes, total, wanted - total);
+      {$ELSE}
+      count := stream.Read(bytes[total], wanted - total);
+      {$IFEND}
+      if count <= 0 then
+        break;
+      Inc(total, count);
+    end;
+  finally
+    stream.Free;
+  end;
+  if total > maxSize then
+  begin
+    bytes := nil;
+    exit(false);
+  end;
+  SetLength(bytes, total);
+  if Cardinal(total) <> size then
+    raise EZipException.Create('the size of an entry is not what the archive says');
+  checksum := 0;
+  if total > 0 then
+    checksum := System.ZLib.crc32(0, @bytes[0], total);
+  if checksum <> zipFile.FileInfo[index].CRC32 then
+    raise EZipException.Create('the checksum of an entry is not what the archive says');
+  result := true;
+end;
+
+function ReadArchiveEntry(const zipFile : TZipFile; const index : integer) : TBytes;
+var
+  size : Cardinal;
+begin
+  size := zipFile.FileInfo[index].UncompressedSize;
+  if size >= Cardinal(MaxInt) then
+    raise EZipException.Create('an entry of the archive is too large to read');
+  //the size in the directory is the limit, so more than that is an error.
+  if not TryReadArchiveEntry(zipFile, index, integer(size), result) then
+    raise EZipException.Create('the size of an entry is not what the archive says');
 end;
 
 // True when the extra field block holds the given tag. Each field is
@@ -455,9 +539,7 @@ begin
         raise EArchiveExtract.CreateFmt('The archive entry [%s] would extract outside [%s].', [name, folder]);
 
       ForceDirectories(ExtractFilePath(targetFile));
-      //the TBytes overload - the stream overload is unusable for stored entries on 10.2 (see
-      //TPackageSigningService.ReadSignatureBlobs).
-      zip.Read(i, bytes);
+      bytes := ReadArchiveEntry(zip, i);
       fileStream := TFileStream.Create(targetFile, fmCreate);
       try
         if Length(bytes) > 0 then

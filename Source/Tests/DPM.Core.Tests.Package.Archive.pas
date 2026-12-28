@@ -53,6 +53,11 @@ type
     [Test] procedure ExtractsFilesAndSkipsSignatures;
     [Test] procedure IgnoresUnicodePathField;
     [Test] procedure RefusesEntryOutsideTheFolder;
+    //the archive gives the size of an entry twice - in the central directory and in the entry's own header.
+    [Test] procedure RefusesEntryWithAWrongSizeInTheDirectory;
+    [Test] procedure RefusesEntryWithAWrongChecksum;
+    [Test] procedure ReadsEntryWhoseSizeFollowsTheContent;
+    [Test] procedure ManifestRefusesEntryWithAWrongSizeInTheDirectory;
   end;
 
 implementation
@@ -63,6 +68,7 @@ uses
   System.IOUtils,
   System.Zip,
   System.ZLib,
+  DPM.Core.Crypto.Algorithms,
   DPM.Core.Crypto.Hashing,
   DPM.Core.Crypto.Hashing.Interfaces,
   DPM.Core.Package.Manifest.Interfaces,
@@ -158,6 +164,9 @@ type
     MadeBy : Word;
     ExternalAttributes : Cardinal;
     Content : string;
+    LocalFlags : Word;
+    LocalSize : Cardinal;   //the size the entry's own header gives
+    CentralSize : Cardinal; //the size the central directory gives
   end;
 
 function RawEntry(const name, content : string) : TRawEntry;
@@ -169,6 +178,9 @@ begin
   result.MadeBy := $0014; //MS-DOS host, spec 2.0
   result.ExternalAttributes := 0;
   result.Content := content;
+  result.LocalFlags := $0800; //utf-8 names
+  result.LocalSize := Length(TEncoding.UTF8.GetBytes(content));
+  result.CentralSize := result.LocalSize;
 end;
 
 function Crc32Of(const bytes : TBytes) : Cardinal;
@@ -236,9 +248,9 @@ begin
       data := TEncoding.UTF8.GetBytes(entries[i].Content);
       name := TEncoding.UTF8.GetBytes(entries[i].LocalName);
       W32($04034B50);
-      W16(20); W16($0800); W16(0); //version needed, utf-8 names, stored
+      W16(20); W16(entries[i].LocalFlags); W16(0); //version needed, flags, stored
       W16(0); W16($21);            //time, date (1980-01-01)
-      W32(Crc32Of(data)); W32(Length(data)); W32(Length(data));
+      W32(Crc32Of(data)); W32(Length(data)); W32(entries[i].LocalSize);
       W16(Length(name)); W16(Length(entries[i].LocalExtra));
       WBytes(name); WBytes(entries[i].LocalExtra); WBytes(data);
     end;
@@ -250,7 +262,7 @@ begin
       W32($02014B50);
       W16(entries[i].MadeBy); W16(20); W16($0800); W16(0);
       W16(0); W16($21);
-      W32(Crc32Of(data)); W32(Length(data)); W32(Length(data));
+      W32(Crc32Of(data)); W32(Length(data)); W32(entries[i].CentralSize);
       W16(Length(name)); W16(Length(entries[i].CentralExtra)); W16(0);
       W16(0); W16(0); W32(entries[i].ExternalAttributes); W32(offsets[i]);
       WBytes(name); WBytes(entries[i].CentralExtra);
@@ -521,6 +533,100 @@ begin
       TPackageArchiveExtractor.Extract(archive, folder);
     end, EArchiveExtract);
   Assert.IsFalse(FileExists(TPath.Combine(FRoot, 'escaped.txt')), 'an entry was written outside the package folder');
+end;
+
+//An archive of two files, where the central directory gives directorySize for the first.
+procedure WriteWrongSizeArchive(const path : string; const directorySize : Cardinal);
+var
+  entry : TRawEntry;
+begin
+  entry := RawEntry('lib/a.pas', StringOfChar('a', 1000));
+  entry.CentralSize := directorySize;
+  WriteRawArchive(path, [entry, RawEntry('lib/b.pas', 'unit B; end.')]);
+end;
+
+procedure TPackageArchiveExtractorTests.RefusesEntryWithAWrongSizeInTheDirectory;
+var
+  archive : string;
+  folder : string;
+  sizes : TArray<Cardinal>;
+  size : Cardinal;
+begin
+  archive := TPath.Combine(FRoot, 'size.dpkg');
+  folder := TPath.Combine(FRoot, 'pkg');
+  //smaller, larger but inside the archive, past the end of the archive, more than a buffer can hold.
+  sizes := TArray<Cardinal>.Create(0, 16, 1010, 5000, $FFFFFFFF);
+  for size in sizes do
+  begin
+    WriteWrongSizeArchive(archive, size);
+    Assert.WillRaise(
+      procedure
+      begin
+        TPackageArchiveExtractor.Extract(archive, folder);
+      end, EZipException, 'size ' + IntToStr(size));
+    Assert.IsFalse(FileExists(TPath.Combine(folder, 'lib\a.pas')), 'written with size ' + IntToStr(size));
+  end;
+end;
+
+procedure TPackageArchiveExtractorTests.RefusesEntryWithAWrongChecksum;
+var
+  archive : string;
+  folder : string;
+  bytes : TBytes;
+  content : integer;
+begin
+  archive := TPath.Combine(FRoot, 'checksum.dpkg');
+  folder := TPath.Combine(FRoot, 'pkg');
+  WriteRawArchive(archive, [RawEntry('lib/a.pas', 'unit A; end.')]);
+  bytes := TFile.ReadAllBytes(archive);
+  //the content follows the header of 30 bytes and the name.
+  content := 30 + Length('lib/a.pas');
+  Assert.AreEqual(Ord('u'), Integer(bytes[content]), 'not the start of the content');
+  bytes[content] := Ord('U');
+  TFile.WriteAllBytes(archive, bytes);
+  //no exception class - from Delphi 11 the RTL may be the one to notice.
+  Assert.WillRaiseAny(
+    procedure
+    begin
+      TPackageArchiveExtractor.Extract(archive, folder);
+    end);
+  Assert.IsFalse(FileExists(TPath.Combine(folder, 'lib\a.pas')), 'written');
+end;
+
+procedure TPackageArchiveExtractorTests.ReadsEntryWhoseSizeFollowsTheContent;
+var
+  archive : string;
+  folder : string;
+  sizeFollows : TRawEntry;
+begin
+  archive := TPath.Combine(FRoot, 'header.dpkg');
+  folder := TPath.Combine(FRoot, 'pkg');
+  //flag bit 3 : the header does not know the size, it is written after the content.
+  sizeFollows := RawEntry('follows.txt', 'three');
+  sizeFollows.LocalFlags := $0808;
+  sizeFollows.LocalSize := 0;
+  WriteRawArchive(archive, [RawEntry('first.txt', 'one'), sizeFollows, RawEntry('last.txt', ''), RawEntry('end.txt', 'end')]);
+
+  TPackageArchiveExtractor.Extract(archive, folder);
+  Assert.AreEqual('one', TFile.ReadAllText(TPath.Combine(folder, 'first.txt')));
+  Assert.AreEqual('three', TFile.ReadAllText(TPath.Combine(folder, 'follows.txt')));
+  Assert.AreEqual('', TFile.ReadAllText(TPath.Combine(folder, 'last.txt')));
+  Assert.AreEqual('end', TFile.ReadAllText(TPath.Combine(folder, 'end.txt')));
+end;
+
+procedure TPackageArchiveExtractorTests.ManifestRefusesEntryWithAWrongSizeInTheDirectory;
+var
+  archive : string;
+  manifestService : IManifestService;
+begin
+  archive := TPath.Combine(FRoot, 'manifest.dpkg');
+  manifestService := TManifestService.Create(TBCryptHashingService.Create);
+  WriteWrongSizeArchive(archive, 16);
+  Assert.WillRaise(
+    procedure
+    begin
+      manifestService.GenerateFromArchive(archive, 'Test.Pkg', '1.0.0', THashAlgorithm.haSha256);
+    end, EZipException);
 end;
 
 procedure TArchiveValidatorTests.AcceptsValidMinimalArchive;
