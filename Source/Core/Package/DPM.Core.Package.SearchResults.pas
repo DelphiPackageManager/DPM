@@ -130,12 +130,15 @@ type
     FSkip : Int64;
     FTotalCount : Int64;
     FResults : IList<IPackageSearchResultItem>;
+    FPartialMatch : boolean;
   protected
     function GetResults: IList<IPackageSearchResultItem>;
     function GetTotalCount: Int64;
     function GetSkip: Int64;
     procedure SetSkip(const value : Int64);
     procedure SetTotalCount(const value : Int64);
+    function GetPartialMatch : boolean;
+    procedure SetPartialMatch(const value : boolean);
   public
     constructor Create(const skip : Int64; const total : Int64);
   end;
@@ -650,6 +653,16 @@ end;
 function TDPMPackageSearchResult.GetTotalCount: Int64;
 begin
   result := FTotalCount;
+end;
+
+function TDPMPackageSearchResult.GetPartialMatch : boolean;
+begin
+  result := FPartialMatch;
+end;
+
+procedure TDPMPackageSearchResult.SetPartialMatch(const value : boolean);
+begin
+  FPartialMatch := value;
 end;
 
 procedure TDPMPackageSearchResult.SetSkip(const value: Int64);

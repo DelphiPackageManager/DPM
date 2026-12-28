@@ -453,6 +453,13 @@ begin
   if options.SearchTerms <> '' then
     request.WithParameter('q', Trim(options.SearchTerms));
 
+  //best match first - the repository manager keeps this order. A server that doesn't know it sorts by id.
+  if Trim(options.SearchTerms) <> '' then
+    request.WithParameter('sort', 'relevance');
+
+  if options.Platforms <> [] then
+    request.WithParameter('platforms', DPMPlatformsToString(options.Platforms));
+
   request.WithParameter('compiler', CompilerToString(compilerVersion));
   request.WithParameter(cPreReleaseParam, LowerCase(BoolToStr(options.Prerelease, true)));
   request.WithParameter(cCommercialParam, LowerCase(BoolToStr(options.Commercial, true)));
@@ -497,6 +504,9 @@ begin
 
   try
     Result.TotalCount := jsonObj.I['totalHits'];
+    //older servers don't send it.
+    if jsonObj.Contains('matchMode') then
+      Result.PartialMatch := SameText(jsonObj.S['matchMode'], 'any');
 
     if jsonObj.Contains('results') and (not jsonObj.IsNull('results')) then
     begin

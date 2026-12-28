@@ -11,7 +11,9 @@ uses
   Spring.Collections,
   IdContext,
   IdCustomHTTPServer,
-  IdHTTPServer;
+  IdHTTPServer,
+  DPM.Core.Types,
+  DPM.Core.Package.Interfaces;
 
 type
   [TestFixture]
@@ -21,8 +23,12 @@ type
     FPort : integer;
     //lowercase path -> the json answered; anything else is a 404.
     FRoutes : IDictionary<string, string>;
+    //what the last search request asked for.
+    FSearchSort : string;
+    FSearchPlatforms : string;
     procedure HandleRequest(AContext : TIdContext; ARequestInfo : TIdHTTPRequestInfo; AResponseInfo : TIdHTTPResponseInfo);
     function Url(const path : string) : string;
+    function Search(const searchTerms : string; const platforms : TDPMPlatforms; const response : string) : IPackageSearchResult;
   public
     [SetupFixture]
     procedure FixtureSetup;
@@ -47,6 +53,17 @@ type
     //older servers don't send it.
     [Test]
     procedure Search_Result_Without_A_Latest_Version_Uses_Its_Version;
+    [Test]
+    procedure Search_With_Terms_Asks_For_Relevance;
+    [Test]
+    procedure Search_Without_Terms_Keeps_The_Server_Order;
+    [Test]
+    procedure Search_Sends_The_Platforms;
+    [Test]
+    procedure Search_Match_Mode_Any_Is_A_Partial_Match;
+    //older servers don't send it.
+    [Test]
+    procedure Search_Without_A_Match_Mode_Is_Not_A_Partial_Match;
   end;
 
 implementation
@@ -56,14 +73,12 @@ uses
   System.Classes,
   IdSocketHandle,
   VSoft.CancellationToken,
-  DPM.Core.Types,
   DPM.Core.Diagnostics,
   DPM.Core.Logging,
   DPM.Core.Dependency.Version,
   DPM.Core.Options.Search,
   DPM.Core.Configuration.Interfaces,
   DPM.Core.Configuration.Classes,
-  DPM.Core.Package.Interfaces,
   DPM.Core.Package.Classes,
   DPM.Core.Repository.Interfaces,
   DPM.Core.Repository.Http,
@@ -157,6 +172,11 @@ procedure THttpRepositoryTests.HandleRequest(AContext : TIdContext; ARequestInfo
 var
   body : string;
 begin
+  if SameText(ARequestInfo.Document, '/api/v1/search') then
+  begin
+    FSearchSort := ARequestInfo.Params.Values['sort'];
+    FSearchPlatforms := ARequestInfo.Params.Values['platforms'];
+  end;
   AResponseInfo.ContentType := 'application/json';
   AResponseInfo.CharSet := 'utf-8';
   if FRoutes.TryGetValue(LowerCase(ARequestInfo.Document), body) then
@@ -297,6 +317,64 @@ begin
   end;
   Assert.AreEqual('Old.Pkg', ResultIds(feed.Results), logger.Messages.Text);
   Assert.AreEqual('1.2.0', feed.Results[0].LatestVersion.ToStringNoMeta);
+end;
+
+function THttpRepositoryTests.Search(const searchTerms : string; const platforms : TDPMPlatforms; const response : string) : IPackageSearchResult;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+  options : TSearchOptions;
+begin
+  FSearchSort := '';
+  FSearchPlatforms := '';
+  FRoutes['/api/v1/search'] := response;
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  options := SearchOptions;
+  try
+    options.SearchTerms := searchTerms;
+    options.Platforms := platforms;
+    result := repository.GetPackageFeed(TCancellationTokenSourceFactory.Create.Token, options, TCompilerVersion.Delphi12_0);
+  finally
+    options.Free;
+  end;
+end;
+
+procedure THttpRepositoryTests.Search_With_Terms_Asks_For_Relevance;
+begin
+  Search('json', [], '{"totalHits":1,"results":[' + cGoodItem + ']}');
+  Assert.AreEqual('relevance', FSearchSort);
+  Assert.AreEqual('', FSearchPlatforms, 'no platform filter was asked for');
+end;
+
+procedure THttpRepositoryTests.Search_Without_Terms_Keeps_The_Server_Order;
+begin
+  Search('', [], '{"totalHits":1,"results":[' + cGoodItem + ']}');
+  Assert.AreEqual('', FSearchSort);
+end;
+
+procedure THttpRepositoryTests.Search_Sends_The_Platforms;
+begin
+  Search('json', [TDPMPlatform.Win64, TDPMPlatform.Win64x], '{"totalHits":1,"results":[' + cGoodItem + ']}');
+  Assert.AreEqual('Win64,Win64x', FSearchPlatforms);
+end;
+
+procedure THttpRepositoryTests.Search_Match_Mode_Any_Is_A_Partial_Match;
+var
+  feed : IPackageSearchResult;
+begin
+  feed := Search('json yaml', [], '{"totalHits":1,"matchMode":"any","results":[' + cGoodItem + ']}');
+  Assert.IsTrue(feed.PartialMatch);
+  feed := Search('json yaml', [], '{"totalHits":1,"matchMode":"all","results":[' + cGoodItem + ']}');
+  Assert.IsFalse(feed.PartialMatch);
+end;
+
+procedure THttpRepositoryTests.Search_Without_A_Match_Mode_Is_Not_A_Partial_Match;
+var
+  feed : IPackageSearchResult;
+begin
+  feed := Search('json', [], '{"totalHits":1,"results":[' + cGoodItem + ']}');
+  Assert.IsFalse(feed.PartialMatch);
 end;
 
 initialization

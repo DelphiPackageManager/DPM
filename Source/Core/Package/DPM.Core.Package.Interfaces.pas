@@ -225,10 +225,14 @@ type
     procedure SetSkip(const value : Int64);
     procedure SetTotalCount(const value : Int64);
 
+    function GetPartialMatch : boolean;
+    procedure SetPartialMatch(const value : boolean);
 
     property Skip : Int64 read GetSkip write SetSkip;
     property TotalCount : Int64 read GetTotalCount write SetTotalCount;
     property Results : IList<IPackageSearchResultItem> read GetResults;
+    //no package matched every search term, so these match only some of them.
+    property PartialMatch : boolean read GetPartialMatch write SetPartialMatch;
   end;
 
 
