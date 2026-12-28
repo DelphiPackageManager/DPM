@@ -103,12 +103,11 @@ function IsCanonicalSignatureEntry(const name : string) : boolean;
 
 /// <summary>
 /// The bytes of the entry at index. Raises EZipException when its size or checksum is not what the
-/// central directory says.
-/// Use this (or TryReadArchiveEntry) and not TZipFile.Read(index, bytes). Up to Delphi 10.4 that one
-/// takes the size of the buffer from the central directory and the number of bytes to read from the
-/// entry's own header, or reads to the end of the archive when that header has flag bit 3. The stream
-/// it gives for a STORED entry can't be used alone either : in some versions its Size and Position are
-/// those of the archive.
+/// central directory says. Compressed data that is damaged can raise the errors of the RTL's streams
+/// too, so catch Exception.
+/// Use this (or TryReadArchiveEntry) and not TZipFile.Read(index, bytes), which does not check the
+/// entry in every Delphi version. The stream TZipFile gives for a STORED entry can't be used alone
+/// either : in some versions its Size and Position are those of the archive.
 /// </summary>
 function ReadArchiveEntry(const zipFile : TZipFile; const index : integer) : TBytes;
 
@@ -226,12 +225,12 @@ begin
   end;
   SetLength(bytes, total);
   if Cardinal(total) <> size then
-    raise EZipException.Create('the size of an entry is not what the archive says');
+    raise EZipException.CreateFmt('the size of [%s] is not what the archive says', [zipFile.FileName[index]]);
   checksum := 0;
   if total > 0 then
     checksum := System.ZLib.crc32(0, @bytes[0], total);
   if checksum <> zipFile.FileInfo[index].CRC32 then
-    raise EZipException.Create('the checksum of an entry is not what the archive says');
+    raise EZipException.CreateFmt('the checksum of [%s] is not what the archive says', [zipFile.FileName[index]]);
   result := true;
 end;
 
@@ -241,10 +240,10 @@ var
 begin
   size := zipFile.FileInfo[index].UncompressedSize;
   if size >= Cardinal(MaxInt) then
-    raise EZipException.Create('an entry of the archive is too large to read');
+    raise EZipException.CreateFmt('[%s] is too large to read', [zipFile.FileName[index]]);
   //the size in the directory is the limit, so more than that is an error.
   if not TryReadArchiveEntry(zipFile, index, integer(size), result) then
-    raise EZipException.Create('the size of an entry is not what the archive says');
+    raise EZipException.CreateFmt('the size of [%s] is not what the archive says', [zipFile.FileName[index]]);
 end;
 
 // True when the extra field block holds the given tag. Each field is

@@ -584,12 +584,11 @@ begin
   Assert.AreEqual(Ord('u'), Integer(bytes[content]), 'not the start of the content');
   bytes[content] := Ord('U');
   TFile.WriteAllBytes(archive, bytes);
-  //no exception class - from Delphi 11 the RTL may be the one to notice.
-  Assert.WillRaiseAny(
+  Assert.WillRaiseWithMessage(
     procedure
     begin
       TPackageArchiveExtractor.Extract(archive, folder);
-    end);
+    end, EZipException, 'the checksum of [lib/a.pas] is not what the archive says');
   Assert.IsFalse(FileExists(TPath.Combine(folder, 'lib\a.pas')), 'written');
 end;
 
