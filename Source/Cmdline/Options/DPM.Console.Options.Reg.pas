@@ -529,9 +529,9 @@ begin
       TSearchCmdOptions.Default.Take := value;
     end);
 
-  //NOTE : no 'platforms' option here on purpose. The PackageSearch feed endpoint does not
-  //accept a platforms parameter (only PackageList does), so registering one would silently
-  //do nothing. Each result reports the platforms it supports instead.
+  //NOTE : no 'platforms' option here on purpose : older servers and git sources ignore the
+  //filter, so it would silently do nothing there. Each result reports the platforms it
+  //supports instead.
 
   cmd.Examples.Add('search json --compiler=12.0');
   cmd.Examples.Add('search "http client" --compiler=12.0 --prerelease');

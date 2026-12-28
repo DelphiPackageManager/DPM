@@ -54,6 +54,11 @@ type
     procedure Search_Pages_Of_Several_Sources_Join_Up;
     [Test]
     procedure Search_Uses_The_Highest_Version_Of_A_Package;
+    //the source asked first having the highest version, a later one must not replace it.
+    [Test]
+    procedure Search_Keeps_A_Higher_Version_From_The_First_Source;
+    [Test]
+    procedure Feed_Without_Search_Terms_Uses_The_Highest_Version_Of_A_Package;
     [Test]
     procedure Feed_Without_Search_Terms_Is_Sorted_By_Id;
     [Test]
@@ -563,6 +568,41 @@ begin
     feed := SearchFeed(manager, 0, 10, 'json');
     Assert.AreEqual('A,B,C', FeedIds(feed), 'it keeps its best position');
     Assert.AreEqual('2.0.0', feed.Results[0].Version.ToString);
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Search_Keeps_A_Higher_Version_From_The_First_Source;
+var
+  manager : IPackageRepositoryManager;
+  feed : IPackageSearchResult;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('A@2.0.0'), TArray<string>.Create('a'));
+    feed := SearchFeed(manager, 0, 10, 'json');
+    Assert.AreEqual('A', FeedIds(feed));
+    Assert.AreEqual('2.0.0', feed.Results[0].Version.ToString);
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Feed_Without_Search_Terms_Uses_The_Highest_Version_Of_A_Package;
+var
+  manager : IPackageRepositoryManager;
+  feed : IPackageSearchResult;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('A@2.0.0'), TArray<string>.Create('a'));
+    feed := SearchFeed(manager, 0, 10);
+    Assert.AreEqual(1, Integer(feed.Results.Count));
+    Assert.AreEqual('2.0.0', feed.Results[0].Version.ToString, 'from the first source');
+
+    manager := ManagerOver(TArray<string>.Create('A'), TArray<string>.Create('a@2.0.0'));
+    feed := SearchFeed(manager, 0, 10);
+    Assert.AreEqual(1, Integer(feed.Results.Count));
+    Assert.AreEqual('2.0.0', feed.Results[0].Version.ToString, 'from the second source');
   finally
     SourceFeeds := nil;
   end;
