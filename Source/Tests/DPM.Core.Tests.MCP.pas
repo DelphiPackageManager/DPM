@@ -1009,6 +1009,7 @@ begin
   Assert.AreEqual(2, reply.A['packages'].Count);
   Assert.IsTrue(Pos('Zed.Json', text) < Pos('Alpha.Json', text), text);
   Assert.IsTrue(reply.ContainsKey('partialMatch'), text);
+  Assert.IsTrue(reply.B['partialMatch'], text);
 end;
 
 procedure TMCPPackageToolTests.Search_That_Matched_Everything_Does_Not_Mention_Partial;

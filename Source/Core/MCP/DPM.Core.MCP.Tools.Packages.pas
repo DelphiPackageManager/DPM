@@ -161,8 +161,9 @@ begin
     'project, for example "json", "http client", "zip", or a known name like "Spring4D". ' +
     'Returns each package''s id, best matching version, description, licence, authors, tags ' +
     'and the target platforms it supports. ' +
-    'The best match comes first. When "partialMatch" is true, no package matched every word of ' +
-    'the query and these match only some of them, so check that they fit. ' +
+    'A DPM server puts the best match first. Folder and git sources match any word against the ' +
+    'package id only, and list by id. When "partialMatch" is true, a source found no package ' +
+    'with every word of the query, so check that the results fit. ' +
     'Packages are published per Delphi compiler version, so results are scoped to one ' +
     'compiler and every response says which was used. ' +
     'This is read only - it never downloads or installs anything. To actually add a package ' +
@@ -175,8 +176,9 @@ var
 begin
   properties := BeginSchema(target);
   AddStringProperty(properties, 'query',
-    'A few key words, not a sentence, matched against package id, description, tags and ' +
-    'readme. A capability ("json serialization") works as well as a name ("Spring4D").');
+    'A few key words, not a sentence. A DPM server matches them against package id, ' +
+    'description, tags and readme, so a capability ("json serialization") works as well as a ' +
+    'name ("Spring4D"). Folder and git sources match the id only.');
   AddStringProperty(properties, 'compiler', cCompilerArgDescription);
   AddStringProperty(properties, 'projectPath', cProjectArgDescription);
   AddStringProperty(properties, 'platform',
@@ -222,7 +224,8 @@ begin
     options.Skip := 0;
     options.Take := OptionalIntArg(arguments, 'limit', 20, 1, 100);
     options.Sources := FContext.Sources;
-    //so that the limit counts only packages for the platform. Asks for each platform whose binaries will do.
+    //on a source that filters by platform, the limit then counts only packages for the platform. Asks for each
+    //platform whose binaries will do.
     if wantedPlatform <> TDPMPlatform.UnknownPlatform then
     begin
       for platform := Low(TDPMPlatform) to High(TDPMPlatform) do
