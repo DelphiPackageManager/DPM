@@ -964,6 +964,9 @@ begin
   packageFile := WritePackage(FFeed, 'Alpha.Pkg', '1.0.0', 'alpha');
   repo := NewCountingRepository(FFeed, FIndexFolder, counting);
   Search(repo, '');
+  //the new text is as long as the old, so only the write time tells them apart. Two writes within one tick of the
+  //system clock (about 16 ms) can get the same time.
+  Sleep(50);
   TFile.WriteAllText(packageFile + cPackageHashAlgorithmExt, StringOfChar('a', 64), TEncoding.ASCII);
   Assert.AreEqual(StringOfChar('a', 64), FindItem(Search(repo, ''), 'Alpha.Pkg').Hash, false);
 end;
