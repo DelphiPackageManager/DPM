@@ -34,6 +34,11 @@ type
     FVersionsCallCount : IDictionary<string, integer>;
     FInfoCallCount : integer;
     FUnavailable : string;
+    FUnavailableFor : IDictionary<string, string>;
+    FNoted : string;
+    FLatest : IPackageInfo;
+    FMetadataRequest : string;
+    FNoMetadata : boolean;
     FVersionsSources : string;
     FDownloaded : IList<IPackageInfo>;
     FCancelOn : IDictionary<string, ICancellationTokenSource>;
@@ -43,6 +48,8 @@ type
     FReadMe : string;
     FReadMeRequest : string;
     procedure Count(const counts : IDictionary<string, integer>; const id : string);
+    //each request forgets the sources the one before it could not use, as the real manager does.
+    procedure BeginRequest(const name : string);
   protected
     function UnavailableSources : string;
     procedure BeginRequestCache;
@@ -76,8 +83,12 @@ type
     function GetVersionsCallCount(const id : string) : integer;
     //GetPackageInfo calls, any id
     property InfoCallCount : integer read FInfoCallCount;
-    //what UnavailableSources returns - set it to pretend a source could not be used.
+    //the sources no request can use - UnavailableSources returns them after each one.
     property Unavailable : string read FUnavailable write FUnavailable;
+    //the sources only the request with this name (the name of the method) can't use.
+    procedure SetUnavailableFor(const request : string; const sources : string);
+    //what FindLatestVersion returns - nil finds nothing.
+    property Latest : IPackageInfo read FLatest write FLatest;
     //the sources the last GetPackageVersions was restricted to.
     property VersionsSources : string read FVersionsSources;
     //the package infos DownloadPackage was asked for - it downloads nothing, and fails.
@@ -88,6 +99,10 @@ type
     property FeedPlatforms : TDPMPlatforms read FFeedPlatforms;
     //what GetPackageMetaData returns. It raises ENotImplemented when this is not set.
     property Metadata : IPackageSearchResultItem read FMetadata write FMetadata;
+    //GetPackageMetaData finds nothing.
+    property NoMetadata : boolean read FNoMetadata write FNoMetadata;
+    //what the last GetPackageMetaData asked for : 'id|version'.
+    property MetadataRequest : string read FMetadataRequest;
     //what GetPackageReadMe returns.
     property ReadMe : string read FReadMe write FReadMe;
     //what the last GetPackageReadMe asked for : 'source|id|version|compiler'.
@@ -249,6 +264,18 @@ begin
   FVersionsCallCount := TCollections.CreateDictionary<string, integer>;
   FDownloaded := TCollections.CreateList<IPackageInfo>;
   FCancelOn := TCollections.CreateDictionary<string, ICancellationTokenSource>;
+  FUnavailableFor := TCollections.CreateDictionary<string, string>;
+end;
+
+procedure TFakeRepositoryManager.BeginRequest(const name : string);
+begin
+  if not FUnavailableFor.TryGetValue(name, FNoted) then
+    FNoted := FUnavailable;
+end;
+
+procedure TFakeRepositoryManager.SetUnavailableFor(const request : string; const sources : string);
+begin
+  FUnavailableFor[request] := sources;
 end;
 
 procedure TFakeRepositoryManager.CancelOnCallFor(const id : string; const source : ICancellationTokenSource);
@@ -306,7 +333,7 @@ end;
 
 function TFakeRepositoryManager.UnavailableSources : string;
 begin
-  result := FUnavailable;
+  result := FNoted;
 end;
 
 function TFakeRepositoryManager.GetPackageVersionsWithDependencies(const cancellationToken : ICancellationToken; const compilerVersion : TCompilerVersion;
@@ -318,6 +345,7 @@ var
   info : IPackageInfo;
   cancelSource : ICancellationTokenSource;
 begin
+  BeginRequest('GetPackageVersionsWithDependencies');
   key := LowerCase(packageId);
   Count(FCallCount, packageId);
 
@@ -363,11 +391,13 @@ end;
 
 function TFakeRepositoryManager.FindLatestVersion(const cancellationToken : ICancellationToken; const id : string; const compilerVersion : TCompilerVersion; const version : TPackageVersion; const includePrerelease : boolean; const sources : string) : IPackageInfo;
 begin
-  raise ENotImplemented.Create('TFakeRepositoryManager.FindLatestVersion');
+  BeginRequest('FindLatestVersion');
+  result := FLatest;
 end;
 
 function TFakeRepositoryManager.DownloadPackage(const cancellationToken : ICancellationToken; const packageIdentity : IPackageInfo; const localFolder : string; var fileName : string) : boolean;
 begin
+  BeginRequest('DownloadPackage');
   FDownloaded.Add(packageIdentity);
   result := false;
 end;
@@ -387,6 +417,7 @@ var
   all : IList<IPackageInfo>;
   info : IPackageInfo;
 begin
+  BeginRequest('GetPackageInfo');
   Inc(FInfoCallCount);
   result := nil;
   if not FCanned.TryGetValue(LowerCase(packageId.Id), all) then
@@ -403,6 +434,7 @@ var
   all : IList<IPackageInfo>;
   info : IPackageInfo;
 begin
+  BeginRequest('GetPackageVersions');
   Count(FVersionsCallCount, packageId);
   FVersionsSources := sources;
   result := TCollections.CreateList<TPackageVersion>;
@@ -424,6 +456,10 @@ end;
 
 function TFakeRepositoryManager.GetPackageMetaData(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; const sources : string) : IPackageSearchResultItem;
 begin
+  BeginRequest('GetPackageMetaData');
+  FMetadataRequest := packageId + '|' + packageVersion;
+  if FNoMetadata then
+    exit(nil);
   if FMetadata = nil then
     raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageMetaData');
   result := FMetadata;
@@ -431,6 +467,7 @@ end;
 
 function TFakeRepositoryManager.GetPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) : IPackageSearchResult;
 begin
+  BeginRequest('GetPackageFeed');
   if FFeed = nil then
     raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageFeed');
   FFeedPlatforms := options.Platforms;
@@ -444,6 +481,7 @@ end;
 
 function TFakeRepositoryManager.GetPackageReadMe(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
 begin
+  BeginRequest('GetPackageReadMe');
   FReadMeRequest := source + '|' + packageId + '|' + packageVersion + '|' + CompilerToString(compilerVersion);
   result := FReadMe;
 end;

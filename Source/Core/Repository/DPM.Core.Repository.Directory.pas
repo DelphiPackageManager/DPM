@@ -132,6 +132,7 @@ uses
   System.IOUtils,
   System.RegularExpressions,
   System.Zip,
+  System.ZLib,
   Spring.Collections.Extensions,
   DPM.Core.Constants,
   DPM.Core.Diagnostics,
@@ -589,10 +590,57 @@ begin
       exit(i);
 end;
 
+//The bytes of an entry - false when there are more than maxSize. Not TZipFile.Read(index, bytes) : up to Delphi 10.4
+//that reads all there is when the local header has flag bit 3, and otherwise reads the size in the local header into
+//a buffer of the size in the directory.
+function TryReadEntry(const zipFile : TZipFile; const entryIndex : integer; const maxSize : integer; out bytes : TBytes) : boolean;
+var
+  stream : TStream;
+  header : TZipHeader;
+  size : Cardinal;
+  wanted : integer;
+  total : integer;
+  count : integer;
+begin
+  bytes := nil;
+  size := zipFile.FileInfo[entryIndex].UncompressedSize;
+  if size > Cardinal(maxSize) then
+    exit(false);
+  //a stream that is not compressed goes on after the entry in those versions. One that is ends by itself, and may
+  //hold more than the directory says.
+  if TZipCompression(zipFile.FileInfo[entryIndex].CompressionMethod) = zcStored then
+    wanted := size
+  else
+    wanted := maxSize + 1;
+  SetLength(bytes, wanted);
+  total := 0;
+  zipFile.Read(entryIndex, stream, header);
+  //reads from the archive's stream, so it has to go before zipFile closes.
+  try
+    while total < wanted do
+    begin
+      count := stream.Read(bytes[total], wanted - total);
+      if count <= 0 then
+        break;
+      Inc(total, count);
+    end;
+  finally
+    stream.Free;
+  end;
+  if total > maxSize then
+  begin
+    bytes := nil;
+    exit(false);
+  end;
+  SetLength(bytes, total);
+  if Cardinal(total) <> size then
+    raise EZipException.Create('the size of an entry is not what the archive says');
+  if (total > 0) and (System.ZLib.crc32(0, @bytes[0], total) <> zipFile.FileInfo[entryIndex].CRC32) then
+    raise EZipException.Create('the checksum of an entry is not what the archive says');
+  result := true;
+end;
+
 function TDirectoryPackageRepository.GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId, packageVersion : string; const compilerVersion : TCompilerVersion) : string;
-const
-  //the same limit as the gallery.
-  cMaxReadMeSize = 1024 * 1024;
 var
   matchingFiles : IList<string>;
   packageFileName : string;
@@ -634,12 +682,11 @@ begin
         Logger.Verbose('The package [' + packageFileName + '] does not contain its readme [' + metadata.ReadMe + ']');
         exit;
       end;
-      if zipFile.FileInfo[entryIndex].UncompressedSize > cMaxReadMeSize then
+      if not TryReadEntry(zipFile, entryIndex, cMaxReadMeSize, bytes) then
       begin
         Logger.Verbose('The readme of [' + packageFileName + '] is too large to show');
         exit;
       end;
-      zipFile.Read(entryIndex, bytes);
       result := DecodeReadMe(bytes);
     except
       on e : Exception do

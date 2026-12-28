@@ -191,9 +191,27 @@ type
     procedure ReadMe_From_A_Source_That_Fails_Is_A_Tool_Error;
     [Test]
     procedure ReadMe_Is_Asked_Of_The_Source_That_Has_The_Package;
-    //a newer version may be on the source that could not be asked.
+    //the source could not be asked for the details of the version - the readme's request forgets that.
     [Test]
     procedure ReadMe_Found_With_A_Source_Unavailable_Says_So;
+    [Test]
+    procedure ReadMe_Without_A_Version_Is_Of_The_Newest;
+    [Test]
+    procedure Info_Without_A_Version_Is_Of_The_Newest;
+    //a newer version may be on the source that could not be asked - the requests after it forget that.
+    [Test]
+    procedure ReadMe_Of_The_Newest_Names_A_Source_That_Could_Not_Be_Asked;
+    [Test]
+    procedure Info_Of_The_Newest_Names_A_Source_That_Could_Not_Be_Asked;
+    [Test]
+    procedure Unavailable_Source_Is_Named_Once;
+    //the reply's note has both reasons.
+    [Test]
+    procedure No_ReadMe_With_A_Source_Unavailable_Is_An_Answer_That_Says_So;
+    [Test]
+    procedure No_Newest_Version_With_A_Source_Unavailable_Is_A_Tool_Error;
+    [Test]
+    procedure No_Details_Of_The_Newest_Names_Every_Source_That_Could_Not_Be_Asked;
   end;
 
 implementation
@@ -1060,14 +1078,15 @@ begin
   Assert.IsTrue(repository.FeedPlatforms = [TDPMPlatform.Win64, TDPMPlatform.Win64x]);
 end;
 
-//tool over repository, asked for Some.Pkg 1.0.0 on 12.0.
-function InvokeVersionTool(const tool : IMCPTool; const maxLength : integer = 0) : string;
+//tool over repository, asked for Some.Pkg on 12.0 - its newest version when packageVersion is ''.
+function InvokeVersionTool(const tool : IMCPTool; const maxLength : integer = 0; const packageVersion : string = '1.0.0') : string;
 var
   argsDoc : IYAMLDocument;
 begin
   argsDoc := TYAML.CreateMapping;
   argsDoc.AsMapping.AddOrSetValue('packageId', 'Some.Pkg');
-  argsDoc.AsMapping.AddOrSetValue('version', '1.0.0');
+  if packageVersion <> '' then
+    argsDoc.AsMapping.AddOrSetValue('version', packageVersion);
   argsDoc.AsMapping.AddOrSetValue('compiler', '12.0');
   if maxLength > 0 then
     argsDoc.AsMapping.AddOrSetValue('maxLength', maxLength);
@@ -1084,15 +1103,15 @@ begin
   result := TMCPToolContext.Create(repository, configuration, logger, TCompilerVersion.Delphi12_0, '', '');
 end;
 
-//Some.Pkg 1.0.0 as the source Gallery describes it.
-function SomePackage : IPackageSearchResultItem;
+//Some.Pkg as the source Gallery describes it.
+function SomePackage(const packageVersion : string = '1.0.0') : IPackageSearchResultItem;
 var
   jsonObj : TJsonObject;
 begin
   jsonObj := TJsonObject.Create;
   try
     jsonObj.S['id'] := 'Some.Pkg';
-    jsonObj.S['version'] := '1.0.0';
+    jsonObj.S['version'] := packageVersion;
     jsonObj.S['compiler'] := '12.0';
     jsonObj.S['repositoryUrl'] := 'https://example.com/some';
     result := TDPMPackageSearchResultItem.FromJson('Gallery', jsonObj);
@@ -1112,6 +1131,34 @@ begin
   context := NewToolContext(repository);
   tool := TMCPPackageReadMeTool.Create(context);
   result := InvokeVersionTool(tool, maxLength);
+end;
+
+type
+  TMCPPackageToolClass = class of TMCPPackageToolBase;
+
+//tool over repository, whose newest Some.Pkg is 2.1.0, asked for the newest.
+function InvokeForNewest(const repository : TFakeRepositoryManager; const toolClass : TMCPPackageToolClass) : string;
+var
+  context : IMCPToolContext;
+  tool : IMCPTool;
+begin
+  repository.Latest := TPackageInfo.Create('Gallery', 'Some.Pkg', TPackageVersion.Parse('2.1.0'), TCompilerVersion.Delphi12_0, '', '');
+  repository.Metadata := SomePackage('2.1.0');
+  context := NewToolContext(repository);
+  tool := toolClass.Create(context);
+  result := InvokeVersionTool(tool, 0, '');
+end;
+
+//the message of the tool error InvokeForNewest fails with - '' when it doesn't.
+function NewestError(const repository : TFakeRepositoryManager; const toolClass : TMCPPackageToolClass) : string;
+begin
+  result := '';
+  try
+    InvokeForNewest(repository, toolClass);
+  except
+    on e : EMCPToolError do
+      result := e.Message;
+  end;
 end;
 
 procedure TMCPPackageToolTests.Info_Describes_The_Version_Asked_For;
@@ -1206,7 +1253,7 @@ begin
   repositoryIntf := repository;
   reply := ParseOne(InvokeReadMeTool(repository, ''));
   Assert.IsFalse(reply.ContainsKey('readme'));
-  Assert.IsTrue(reply.ContainsKey('note'));
+  Assert.IsTrue(Pos('No readme could be provided', reply.S['note']) = 1, reply.S['note']);
   Assert.AreEqual('https://example.com/some', reply.S['repositoryUrl'], 'somewhere else to look');
 end;
 
@@ -1218,7 +1265,7 @@ var
 begin
   repository := TFakeRepositoryManager.Create;
   repositoryIntf := repository;
-  repository.Unavailable := 'Gallery (timed out)';
+  repository.SetUnavailableFor('GetPackageReadMe', 'Gallery');
   error := '';
   try
     InvokeReadMeTool(repository, '');
@@ -1250,10 +1297,146 @@ var
 begin
   repository := TFakeRepositoryManager.Create;
   repositoryIntf := repository;
-  repository.Unavailable := 'Mirror';
+  repository.SetUnavailableFor('GetPackageMetaData', 'Mirror');
   reply := ParseOne(InvokeReadMeTool(repository, '# Some'));
   Assert.AreEqual('# Some', reply.S['readme']);
   Assert.AreEqual('Mirror', reply.S['unavailableSources']);
+end;
+
+procedure TMCPPackageToolTests.ReadMe_Without_A_Version_Is_Of_The_Newest;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.ReadMe := '# Newest';
+  reply := ParseOne(InvokeForNewest(repository, TMCPPackageReadMeTool));
+  Assert.AreEqual('Some.Pkg|2.1.0', repository.MetadataRequest);
+  Assert.AreEqual('Gallery|Some.Pkg|2.1.0|delphi12.0', repository.ReadMeRequest);
+  Assert.AreEqual('2.1.0', reply.S['version']);
+  Assert.AreEqual('# Newest', reply.S['readme']);
+  Assert.IsFalse(reply.ContainsKey('unavailableSources'));
+end;
+
+procedure TMCPPackageToolTests.Info_Without_A_Version_Is_Of_The_Newest;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  reply := ParseOne(InvokeForNewest(repository, TMCPPackageInfoTool));
+  Assert.AreEqual('Some.Pkg|2.1.0', repository.MetadataRequest);
+  Assert.AreEqual('2.1.0', reply.S['version']);
+  Assert.IsFalse(reply.ContainsKey('unavailableSources'));
+end;
+
+procedure TMCPPackageToolTests.ReadMe_Of_The_Newest_Names_A_Source_That_Could_Not_Be_Asked;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.ReadMe := '# Newest';
+  repository.SetUnavailableFor('FindLatestVersion', 'Mirror');
+  reply := ParseOne(InvokeForNewest(repository, TMCPPackageReadMeTool));
+  Assert.AreEqual('# Newest', reply.S['readme']);
+  Assert.AreEqual('Mirror', reply.S['unavailableSources']);
+  Assert.IsTrue(Pos('Mirror', reply.S['note']) > 0, reply.S['note']);
+end;
+
+procedure TMCPPackageToolTests.Info_Of_The_Newest_Names_A_Source_That_Could_Not_Be_Asked;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.SetUnavailableFor('FindLatestVersion', 'Mirror');
+  reply := ParseOne(InvokeForNewest(repository, TMCPPackageInfoTool));
+  Assert.AreEqual('2.1.0', reply.S['version']);
+  Assert.AreEqual('Mirror', reply.S['unavailableSources']);
+end;
+
+procedure TMCPPackageToolTests.Unavailable_Source_Is_Named_Once;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.SetUnavailableFor('FindLatestVersion', 'Mirror, Other');
+  repository.SetUnavailableFor('GetPackageMetaData', 'Third, Mirror');
+  Assert.AreEqual('Mirror, Other, Third', ParseOne(InvokeForNewest(repository, TMCPPackageInfoTool)).S['unavailableSources']);
+  //the name of one source can be part of the name of another.
+  repository.SetUnavailableFor('GetPackageMetaData', 'Mir');
+  Assert.AreEqual('Mirror, Other, Mir', ParseOne(InvokeForNewest(repository, TMCPPackageInfoTool)).S['unavailableSources']);
+end;
+
+procedure TMCPPackageToolTests.No_ReadMe_With_A_Source_Unavailable_Is_An_Answer_That_Says_So;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.SetUnavailableFor('FindLatestVersion', 'Mirror');
+  reply := ParseOne(InvokeForNewest(repository, TMCPPackageReadMeTool));
+  Assert.IsFalse(reply.ContainsKey('readme'));
+  Assert.AreEqual('Mirror', reply.S['unavailableSources']);
+  Assert.IsTrue(Pos('No readme', reply.S['note']) > 0, reply.S['note']);
+  Assert.IsTrue(Pos('Mirror', reply.S['note']) > 0, reply.S['note']);
+end;
+
+procedure TMCPPackageToolTests.No_Newest_Version_With_A_Source_Unavailable_Is_A_Tool_Error;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  tool : IMCPTool;
+  error : string;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.SetUnavailableFor('FindLatestVersion', 'Mirror');
+  tool := TMCPPackageReadMeTool.Create(NewToolContext(repositoryIntf));
+  error := '';
+  try
+    InvokeVersionTool(tool, 0, '');
+  except
+    on e : EMCPToolError do
+      error := e.Message;
+  end;
+  Assert.IsTrue(Pos('Mirror', error) > 0, error);
+  Assert.AreEqual('', repository.MetadataRequest, 'there is no version to ask about');
+end;
+
+procedure TMCPPackageToolTests.No_Details_Of_The_Newest_Names_Every_Source_That_Could_Not_Be_Asked;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  error : string;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.NoMetadata := true;
+  repository.SetUnavailableFor('FindLatestVersion', 'Mirror');
+  repository.SetUnavailableFor('GetPackageMetaData', 'Gallery');
+  error := NewestError(repository, TMCPPackageInfoTool);
+  Assert.IsTrue(Pos('2.1.0', error) > 0, error);
+  Assert.IsTrue(Pos('Mirror, Gallery', error) > 0, error);
+  //every source answered.
+  repository.SetUnavailableFor('FindLatestVersion', '');
+  repository.SetUnavailableFor('GetPackageMetaData', '');
+  error := NewestError(repository, TMCPPackageInfoTool);
+  Assert.IsTrue(Pos('2.1.0', error) > 0, error);
+  Assert.AreEqual(0, Pos('could not be used', error), error);
 end;
 
 procedure TMCPPackageToolTests.Nothing_Found_With_A_Source_Unavailable_Is_A_Tool_Error;

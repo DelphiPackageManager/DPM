@@ -97,6 +97,10 @@ type
     destructor Destroy; override;
   end;
 
+const
+  //the largest readme a source gives, in bytes - the same limit as the gallery's.
+  cMaxReadMeSize = 1024 * 1024;
+
 //The text of a readme file, by its BOM. Without one it is UTF-8, or the ANSI code page when it isn't valid UTF-8.
 function DecodeReadMe(const bytes : TBytes) : string;
 

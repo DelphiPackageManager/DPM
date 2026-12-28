@@ -78,7 +78,15 @@ type
     [Test]
     procedure ReadMe_Request_That_Fails_Is_A_Source_Error;
     [Test]
+    procedure ReadMe_From_A_Source_Without_A_Service_Index_Is_A_Source_Error;
+    //the service index is there, and the server it sends the client to is not.
+    [Test]
     procedure ReadMe_From_A_Server_That_Cannot_Be_Reached_Is_A_Source_Error;
+    //the gallery doesn't keep one over 1 MB - a server that sends more is not left to fill the memory.
+    [Test]
+    procedure ReadMe_That_Is_Too_Large_Is_A_Source_Error;
+    [Test]
+    procedure Largest_ReadMe_Is_Returned;
     //the gallery sends the client on to its cdn.
     [Test]
     procedure ReadMe_Redirect_Is_Followed;
@@ -482,7 +490,7 @@ begin
   Assert.IsTrue(Pos('500', repository.LastError) > 0, repository.LastError);
 end;
 
-procedure THttpRepositoryTests.ReadMe_From_A_Server_That_Cannot_Be_Reached_Is_A_Source_Error;
+procedure THttpRepositoryTests.ReadMe_From_A_Source_Without_A_Service_Index_Is_A_Source_Error;
 var
   loggerIntf : ILogger;
   repository : IPackageRepository;
@@ -491,6 +499,59 @@ begin
   repository := NewRepository(Url('/nothing-here.json'), loggerIntf);
   Assert.AreEqual('', ReadMeFrom(repository));
   Assert.IsTrue(repository.LastError <> '', 'no service index');
+end;
+
+procedure THttpRepositoryTests.ReadMe_From_A_Server_That_Cannot_Be_Reached_Is_A_Source_Error;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+  listener : TIdHTTPServer;
+  binding : TIdSocketHandle;
+  closedPort : integer;
+begin
+  //a port that was free a moment ago, so nothing is listening on it.
+  listener := TIdHTTPServer.Create(nil);
+  try
+    binding := listener.Bindings.Add;
+    binding.IP := '127.0.0.1';
+    binding.Port := 0;
+    listener.Active := true;
+    closedPort := listener.Bindings[0].Port;
+    listener.Active := false;
+  finally
+    listener.Free;
+  end;
+  FRoutes['/index.json'] := '{"version":"1.0.0","resources":[{"@id":"http://127.0.0.1:' + IntToStr(closedPort) + '/api/v1/package","@type":"PackageReadme"}]}';
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual('', ReadMeFrom(repository));
+  Assert.IsTrue(Pos('request failed', repository.LastError) > 0, '[' + repository.LastError + ']');
+end;
+
+procedure THttpRepositoryTests.ReadMe_That_Is_Too_Large_Is_A_Source_Error;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  FRoutes[cReadMeRoute] := StringOfChar('x', 1024 * 1024 + 1);
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual(0, Length(ReadMeFrom(repository)));
+  Assert.IsTrue(Pos('larger than 1 MB', repository.LastError) > 0, '[' + repository.LastError + ']');
+end;
+
+procedure THttpRepositoryTests.Largest_ReadMe_Is_Returned;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  FRoutes[cReadMeRoute] := StringOfChar('x', 1024 * 1024);
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual(1024 * 1024, Length(ReadMeFrom(repository)));
+  Assert.AreEqual('', repository.LastError);
 end;
 
 procedure THttpRepositoryTests.ReadMe_Redirect_Is_Followed;

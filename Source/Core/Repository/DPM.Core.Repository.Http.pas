@@ -90,6 +90,7 @@ type
 implementation
 
 uses
+  WinApi.Windows,
   DPM.Core.Utils.Json,
   System.SysUtils,
   System.IOUtils,
@@ -743,6 +744,7 @@ begin
   path := Format('%s/%s/%s/%s/readme', [uri.AbsolutePath, packageId, CompilerToString(compilerVersion), packageVersion]);
 
   httpClient := THttpClientFactory.CreateClient(uri.BaseUriString);
+  httpClient.MaxResponseSize := cMaxReadMeSize;
 
   request := httpClient.CreateRequest(path)
                        .WithHeader(cClientVersionHeader,cDPMClientVersion)
@@ -750,6 +752,16 @@ begin
   try
     response := httpClient.Get(request, cancellationToken);
   except
+    on ex : EHttpClientException do
+    begin
+      //what the client reports for any exception while it stores the response - the size limit is one, and its own
+      //message is lost.
+      if ex.ErrorCode = ERROR_INVALID_FUNCTION then
+        RequestFailed('sent a readme that is larger than 1 MB, or that could not be stored')
+      else
+        RequestFailed('request failed : ' + CleanMessage(ex.Message));
+      exit;
+    end;
     on ex : Exception do
     begin
       RequestFailed('request failed : ' + CleanMessage(ex.Message));
@@ -773,10 +785,15 @@ begin
   if response.ContentLength = 0 then
     exit;
 
-  SetLength(bytes, response.ContentLength);
-  response.ResponseStream.Seek(0, soFromBeginning);
-  response.ResponseStream.ReadBuffer(bytes[0], Length(bytes));
-  result := DecodeReadMe(bytes);
+  try
+    SetLength(bytes, response.ContentLength);
+    response.ResponseStream.Seek(0, soFromBeginning);
+    response.ResponseStream.ReadBuffer(bytes[0], Length(bytes));
+    result := DecodeReadMe(bytes);
+  except
+    on ex : Exception do
+      RequestFailed('sent a readme that could not be read : ' + ex.Message);
+  end;
 end;
 
 function TDPMServerPackageRepository.GetPackageInfo(const cancellationToken : ICancellationToken; const packageId : IPackageIdentity) : IPackageInfo;

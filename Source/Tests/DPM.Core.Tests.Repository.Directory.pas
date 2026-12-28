@@ -52,6 +52,17 @@ type
     procedure ReadMe_That_Is_Not_In_The_Package_Is_None;
     [Test]
     procedure ReadMe_That_Is_Too_Large_Is_None;
+    //what the archive says about the size is not what limits it.
+    [Test]
+    procedure ReadMe_That_Is_Larger_Than_The_Archive_Says_Is_Still_Limited;
+    //Delphi XE2 to 10.4 read as many bytes as the local header says into a buffer of the size the directory says.
+    [Test]
+    procedure ReadMe_With_A_Wrong_Size_In_Its_Local_Header_Is_Read;
+    //in those versions the stream of such an entry goes on to the end of the archive.
+    [Test]
+    procedure ReadMe_That_Is_Not_Compressed_Ends_Where_It_Should;
+    [Test]
+    procedure ReadMe_That_Is_Damaged_Is_A_Source_Error;
     [Test]
     procedure ReadMe_Of_A_Package_That_Cannot_Be_Read_Is_A_Source_Error;
     [Test]
@@ -185,6 +196,52 @@ begin
                   'left behind : ' + f);
 end;
 
+//a package that holds only its readme, as docs/README.md.
+procedure WriteReadMePackage(const packageFile : string; const readMe : string; const compression : TZipCompression = zcDeflate);
+var
+  zipFile : TZipFile;
+begin
+  zipFile := TZipFile.Create;
+  try
+    zipFile.Open(packageFile, TZipMode.zmWrite);
+    zipFile.Add(TEncoding.UTF8.GetBytes(readMe), 'docs/README.md', compression);
+    zipFile.Close;
+  finally
+    zipFile.Free;
+  end;
+end;
+
+procedure PutCardinal(const bytes : TBytes; const offset : integer; const value : Cardinal);
+begin
+  bytes[offset] := Byte(value);
+  bytes[offset + 1] := Byte(value shr 8);
+  bytes[offset + 2] := Byte(value shr 16);
+  bytes[offset + 3] := Byte(value shr 24);
+end;
+
+//Changes what the archive WriteReadMePackage wrote says about its entry : the size in the local header, with or
+//without the flag (bit 3) that says it is not known there, and the size in the directory at the end.
+procedure ChangeReadMeSizes(const packageFile : string; const localSize : Cardinal; const sizeFollows : boolean; const directorySize : Cardinal);
+var
+  bytes : TBytes;
+  directory : integer;
+begin
+  bytes := TFile.ReadAllBytes(packageFile);
+  //the only local header is at the start : signature 4, version 2, flags 2, method 2, time 4, crc 4, compressed 4, size 4.
+  if sizeFollows then
+    bytes[6] := bytes[6] or 8
+  else
+    bytes[6] := bytes[6] and not 8;
+  PutCardinal(bytes, 22, localSize);
+  directory := Length(bytes) - 4;
+  while (directory > 0) and not ((bytes[directory] = $50) and (bytes[directory + 1] = $4B) and (bytes[directory + 2] = 1) and (bytes[directory + 3] = 2)) do
+    Dec(directory);
+  Assert.IsTrue(directory > 0, 'the archive has no directory');
+  //the same fields, after one more version.
+  PutCardinal(bytes, directory + 24, directorySize);
+  TFile.WriteAllBytes(packageFile, bytes);
+end;
+
 //A package in the folder, as the feed reads it : the .dpkg (only looked for) and the dspec read from it beside it.
 //With a readMe the .dpkg is a real archive that holds it as docs/README.md. specReadMe is what the spec calls it.
 procedure WriteFeedPackage(const folder : string; const id : string; const platformBits : string = '0000000000000001';
@@ -192,7 +249,6 @@ procedure WriteFeedPackage(const folder : string; const id : string; const platf
 var
   packageFile : string;
   readMeLine : string;
-  zipFile : TZipFile;
 begin
   packageFile := TPath.Combine(folder, id + '-delphi12.0-' + platformBits + '-1.0.0.dpkg');
   readMeLine := '';
@@ -201,14 +257,7 @@ begin
   else
   begin
     readMeLine := '  readme: ' + specReadMe + sLineBreak;
-    zipFile := TZipFile.Create;
-    try
-      zipFile.Open(packageFile, TZipMode.zmWrite);
-      zipFile.Add(TEncoding.UTF8.GetBytes(readMe), 'docs/README.md');
-      zipFile.Close;
-    finally
-      zipFile.Free;
-    end;
+    WriteReadMePackage(packageFile, readMe);
   end;
   TFile.WriteAllText(ChangeFileExt(packageFile, cLegacyPackageSpecExt),
     'metadata:' + sLineBreak +
@@ -440,6 +489,75 @@ begin
   repo := NewRepository(ReadMeFeed(StringOfChar('x', 1024 * 1024 + 1)));
   Assert.AreEqual(0, Length(ReadMeFrom(repo)));
   Assert.AreEqual('', repo.LastError);
+end;
+
+//the package ReadMeFeed wrote.
+function ReadMePackage(const feedFolder : string) : string;
+begin
+  result := TPath.Combine(feedFolder, 'Alpha.Pkg-delphi12.0-0000000000000001-1.0.0.dpkg');
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_That_Is_Larger_Than_The_Archive_Says_Is_Still_Limited;
+var
+  feedFolder : string;
+  repo : IPackageRepository;
+begin
+  feedFolder := ReadMeFeed(StringOfChar('x', 3 * 1024 * 1024));
+  ChangeReadMeSizes(ReadMePackage(feedFolder), 0, true, 10);
+  repo := NewRepository(feedFolder);
+  Assert.AreEqual(0, Length(ReadMeFrom(repo)));
+  Assert.AreEqual('', repo.LastError, 'too large, the same as when the archive says so');
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_With_A_Wrong_Size_In_Its_Local_Header_Is_Read;
+var
+  feedFolder : string;
+  readMe : string;
+begin
+  readMe := StringOfChar('x', 1000);
+  feedFolder := ReadMeFeed(readMe);
+  ChangeReadMeSizes(ReadMePackage(feedFolder), 64 * 1024 * 1024, false, 1000);
+  Assert.AreEqual(readMe, ReadMeFrom(NewRepository(feedFolder)), false);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_That_Is_Not_Compressed_Ends_Where_It_Should;
+var
+  feedFolder : string;
+  repo : IPackageRepository;
+begin
+  feedFolder := ReadMeFeed('# Alpha');
+  WriteReadMePackage(ReadMePackage(feedFolder), '# Not compressed', zcStored);
+  repo := NewRepository(feedFolder);
+  Assert.AreEqual('# Not compressed', ReadMeFrom(repo), false);
+  Assert.AreEqual('', repo.LastError);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_That_Is_Damaged_Is_A_Source_Error;
+var
+  feedFolder : string;
+  packageFile : string;
+  bytes : TBytes;
+  repo : IPackageRepository;
+begin
+  //one byte of the text is not what it was : after the header (30 bytes) and the name.
+  feedFolder := ReadMeFeed('# Alpha');
+  packageFile := ReadMePackage(feedFolder);
+  WriteReadMePackage(packageFile, '# Not compressed', zcStored);
+  bytes := TFile.ReadAllBytes(packageFile);
+  Assert.AreEqual(Ord('#'), integer(bytes[30 + Length('docs/README.md')]), 'where the text starts');
+  bytes[30 + Length('docs/README.md')] := Ord('!');
+  TFile.WriteAllBytes(packageFile, bytes);
+  repo := NewRepository(feedFolder);
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.IsTrue(Pos(packageFile, repo.LastError) > 0, 'its checksum : [' + repo.LastError + ']');
+
+  //less text than the archive says.
+  feedFolder := ReadMeFeed('# Alpha');
+  packageFile := ReadMePackage(feedFolder);
+  ChangeReadMeSizes(packageFile, 0, true, 100);
+  repo := NewRepository(feedFolder);
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.IsTrue(Pos(packageFile, repo.LastError) > 0, 'its size : [' + repo.LastError + ']');
 end;
 
 procedure TDirectoryRepositoryDownloadTests.ReadMe_Of_A_Package_That_Cannot_Be_Read_Is_A_Source_Error;

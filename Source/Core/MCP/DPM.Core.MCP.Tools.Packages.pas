@@ -130,38 +130,73 @@ begin
 end;
 
 ///<summary> Nothing was found - and when a source couldn't be asked that isn't an answer (the package may be on
-///  it), so the call fails, naming it. what says what wasn't found. </summary>
-procedure CheckSourcesAnswered(const context : IMCPToolContext; const what : string);
-var
-  unavailable : string;
+///  it), so the call fails, naming it. what says what wasn't found, unavailable is the sources. </summary>
+procedure CheckSourcesAnswered(const unavailable : string; const what : string); overload;
 begin
-  unavailable := context.RepositoryManager.UnavailableSources;
   if unavailable <> '' then
     raise EMCPToolError.Create(what + ' - but the source(s) ' + unavailable + ' could not be used, so it may be ' +
       'on one of them. Try again later, or check the source with dpm sources list.');
 end;
 
+///<summary> The same, for the sources the last request couldn't use. </summary>
+procedure CheckSourcesAnswered(const context : IMCPToolContext; const what : string); overload;
+begin
+  CheckSourcesAnswered(context.RepositoryManager.UnavailableSources, what);
+end;
+
 ///<summary> Something was found - but when a source couldn't be asked, it may not be all there is. Said in the
 ///  result. </summary>
-procedure AddUnavailableSources(const context : IMCPToolContext; const root : IYAMLMapping);
-var
-  unavailable : string;
+procedure AddUnavailableSources(const unavailable : string; const root : IYAMLMapping); overload;
 begin
-  unavailable := context.RepositoryManager.UnavailableSources;
   if unavailable = '' then
     exit;
   root.AddOrSetValue('unavailableSources', unavailable);
   root.AddOrSetValue('note', 'The source(s) ' + unavailable + ' could not be used - there may be more than this.');
 end;
 
-///<summary> The details of the version the call names, or of the newest. Fails the call when there is none. </summary>
+///<summary> The same, for the sources the last request couldn't use. </summary>
+procedure AddUnavailableSources(const context : IMCPToolContext; const root : IYAMLMapping); overload;
+begin
+  AddUnavailableSources(context.RepositoryManager.UnavailableSources, root);
+end;
+
+///<summary> Two lists of sources, as UnavailableSources gives them, in one - each source once. </summary>
+function MergeSources(const first : string; const second : string) : string;
+const
+  cSeparator = ', ';
+var
+  remaining : string;
+  name : string;
+  separatorPos : integer;
+begin
+  result := first;
+  remaining := second;
+  while remaining <> '' do
+  begin
+    separatorPos := Pos(cSeparator, remaining);
+    if separatorPos = 0 then
+      separatorPos := Length(remaining) + 1;
+    name := Copy(remaining, 1, separatorPos - 1);
+    Delete(remaining, 1, separatorPos + Length(cSeparator) - 1);
+    if Pos(cSeparator + LowerCase(name) + cSeparator, cSeparator + LowerCase(result) + cSeparator) > 0 then
+      continue;
+    if result <> '' then
+      result := result + cSeparator;
+    result := result + name;
+  end;
+end;
+
+///<summary> The details of the version the call names, or of the newest. Fails the call when there is none.
+///  unavailable is the sources that could not be asked on the way - with one of those, there may be a newer version.
+///  Each request the repository manager makes forgets what the one before it noted, so it is kept here. </summary>
 function RequireMetadata(const context : IMCPToolContext; const cancellationToken : ICancellationToken; const arguments : IYAMLMapping;
-                         const compiler : TCompilerVersion) : IPackageSearchResultItem;
+                         const compiler : TCompilerVersion; out unavailable : string) : IPackageSearchResultItem;
 var
   packageId : string;
   versionText : string;
   latest : IPackageInfo;
 begin
+  unavailable := '';
   packageId := RequireStringArg(arguments, 'packageId');
   versionText := OptionalStringArg(arguments, 'version');
 
@@ -169,8 +204,9 @@ begin
   begin
     latest := context.RepositoryManager.FindLatestVersion(cancellationToken, packageId, compiler,
                 TPackageVersion.Empty, OptionalBoolArg(arguments, 'includePrerelease', false), context.Sources);
+    unavailable := context.RepositoryManager.UnavailableSources;
     if latest = nil then
-      CheckSourcesAnswered(context, 'No package "' + packageId + '" was found for ' + CompilerToString(compiler));
+      CheckSourcesAnswered(unavailable, 'No package "' + packageId + '" was found for ' + CompilerToString(compiler));
     if latest = nil then
       raise EMCPToolError.Create('No package "' + packageId + '" was found for ' +
         CompilerToString(compiler) + '. Check the id with dpm_search_packages, and note that a ' +
@@ -179,8 +215,9 @@ begin
   end;
 
   result := context.RepositoryManager.GetPackageMetaData(cancellationToken, packageId, versionText, compiler, context.Sources);
+  unavailable := MergeSources(unavailable, context.RepositoryManager.UnavailableSources);
   if result = nil then
-    CheckSourcesAnswered(context, 'No metadata was found for "' + packageId + '" version ' + versionText);
+    CheckSourcesAnswered(unavailable, 'No metadata was found for "' + packageId + '" version ' + versionText);
   if result = nil then
     raise EMCPToolError.Create('No metadata found for "' + packageId + '" version ' + versionText +
       ' on ' + CompilerToString(compiler) + '. Use dpm_package_versions to see which versions exist.');
@@ -357,16 +394,17 @@ end;
 function TMCPPackageInfoTool.Invoke(const cancellationToken : ICancellationToken; const arguments : IYAMLMapping) : string;
 var
   metadata : IPackageSearchResultItem;
+  unavailable : string;
   doc : IYAMLDocument;
   root : IYAMLMapping;
 begin
   CheckHasSources(FContext);
-  metadata := RequireMetadata(FContext, cancellationToken, arguments, ResolveCompilerArg(arguments, FContext));
+  metadata := RequireMetadata(FContext, cancellationToken, arguments, ResolveCompilerArg(arguments, FContext), unavailable);
 
   doc := TYAML.CreateMapping;
   root := doc.AsMapping;
   TJsonProjections.SearchResultItem(metadata, root, true);
-  AddUnavailableSources(FContext, root);
+  AddUnavailableSources(unavailable, root);
   result := TJsonUtils.ToCompactJson(doc);
 end;
 
@@ -419,6 +457,7 @@ function TMCPPackageReadMeTool.Invoke(const cancellationToken : ICancellationTok
 var
   compiler : TCompilerVersion;
   metadata : IPackageSearchResultItem;
+  unavailable : string;
   versionText : string;
   readMe : string;
   note : string;
@@ -429,7 +468,7 @@ var
 begin
   CheckHasSources(FContext);
   compiler := ResolveCompilerArg(arguments, FContext);
-  metadata := RequireMetadata(FContext, cancellationToken, arguments, compiler);
+  metadata := RequireMetadata(FContext, cancellationToken, arguments, compiler, unavailable);
   versionText := metadata.Version.ToStringNoMeta;
 
   doc := TYAML.CreateMapping;
@@ -440,17 +479,19 @@ begin
   TJsonUtils.AddIfNotEmpty(root, 'sourceName', metadata.SourceName);
   TJsonUtils.AddIfNotEmpty(root, 'repositoryUrl', metadata.RepositoryUrl);
   TJsonUtils.AddIfNotEmpty(root, 'projectUrl', metadata.ProjectUrl);
-  //before the readme is asked for - that starts a new request, which forgets them.
-  AddUnavailableSources(FContext, root);
+  AddUnavailableSources(unavailable, root);
 
   readMe := FContext.RepositoryManager.GetPackageReadMe(cancellationToken, metadata.SourceName, metadata.Id, versionText, compiler);
   if readMe = '' then
   begin
     CheckSourcesAnswered(FContext, 'No readme was found for "' + metadata.Id + '" version ' + versionText);
     //about this source only - another one may have the same version with a readme.
-    note := 'The source has no readme for this version, or cannot provide readmes.';
+    note := 'No readme could be provided for this version: the package has none, it is too large or missing from ' +
+      'the package, or the source does not provide readmes.';
     if (metadata.RepositoryUrl <> '') or (metadata.ProjectUrl <> '') then
       note := note + ' The repository or project page may have documentation.';
+    if unavailable <> '' then
+      note := note + ' ' + root.S['note'];
     root.AddOrSetValue('note', note);
     exit(TJsonUtils.ToCompactJson(doc));
   end;
@@ -459,7 +500,7 @@ begin
   maxLength := OptionalIntArg(arguments, 'maxLength', cDefaultReadMeLength, cMinReadMeLength, cMaxReadMeLength);
   if totalLength > maxLength then
   begin
-    //not between the halves of a surrogate pair - the reply would not be valid UTF-8.
+    //not between the halves of a surrogate pair - the text would end in half a character.
     if (Ord(readMe[maxLength]) >= $D800) and (Ord(readMe[maxLength]) <= $DBFF) then
       Dec(maxLength);
     SetLength(readMe, maxLength);
