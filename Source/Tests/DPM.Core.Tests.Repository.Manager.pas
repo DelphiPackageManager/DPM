@@ -45,6 +45,19 @@ type
     procedure Icon_Source_That_Fails_Is_Not_Without_An_Icon;
     [Test]
     procedure Cancelled_Icon_Request_Is_Not_Without_An_Icon;
+    //with search terms each source sends its best match first - that order is kept.
+    [Test]
+    procedure Search_Keeps_The_Order_Of_One_Source;
+    [Test]
+    procedure Search_Merges_Several_Sources_By_Position;
+    [Test]
+    procedure Search_Pages_Of_Several_Sources_Join_Up;
+    [Test]
+    procedure Search_Uses_The_Highest_Version_Of_A_Package;
+    [Test]
+    procedure Feed_Without_Search_Terms_Is_Sorted_By_Id;
+    [Test]
+    procedure Search_Is_Partial_When_A_Source_With_Results_Says_So;
   end;
 
 implementation
@@ -126,7 +139,10 @@ type
 
 var
   //the ids each source's feed has (by source name), in its order - pages of it are served as a server would.
+  //An id can carry a version, as in A@2.0.0.
   SourceFeeds : IDictionary<string, TArray<string>>;
+  //the source whose feed says it is a partial match.
+  PartialSource : string;
 
 { TCountingSource }
 
@@ -191,6 +207,9 @@ function TCountingSource.GetPackageFeed(const cancellationToken : ICancellationT
 var
   ids : TArray<string>;
   i : integer;
+  id : string;
+  version : string;
+  separator : integer;
 begin
   FFeedSkip := options.Skip;
   FFeedTake := options.Take;
@@ -201,8 +220,17 @@ begin
   begin
     if (options.Take > 0) and (result.Results.Count >= options.Take) then
       break;
-    result.Results.Add(TDPMPackageSearchResultItem.FromError(ids[i], TPackageVersion.Parse('1.0.0'), compilerVersion, ''));
+    id := ids[i];
+    version := '1.0.0';
+    separator := Pos('@', id);
+    if separator > 0 then
+    begin
+      version := Copy(id, separator + 1, MaxInt);
+      id := Copy(id, 1, separator - 1);
+    end;
+    result.Results.Add(TDPMPackageSearchResultItem.FromError(id, TPackageVersion.Parse(version), compilerVersion, ''));
   end;
+  result.PartialMatch := (PartialSource <> '') and SameText(PartialSource, Name);
 end;
 
 function TCountingSource.GetPackageFeedByIds(const cancellationToken : ICancellationToken; const ids : IList<IPackageIdentity>; const compilerVersion : TCompilerVersion) : IPackageSearchResult;
@@ -436,7 +464,8 @@ begin
   end;
 end;
 
-function SearchFeed(const manager : IPackageRepositoryManager; const skip : integer; const take : integer) : IPackageSearchResult;
+function SearchFeed(const manager : IPackageRepositoryManager; const skip : integer; const take : integer;
+                    const searchTerms : string = '') : IPackageSearchResult;
 var
   options : TSearchOptions;
 begin
@@ -445,9 +474,113 @@ begin
     options.CompilerVersion := TCompilerVersion.Delphi12_0;
     options.Skip := skip;
     options.Take := take;
+    options.SearchTerms := searchTerms;
     result := manager.GetPackageFeed(TCancellationTokenSourceFactory.Create.Token, options, TCompilerVersion.Delphi12_0);
   finally
     options.Free;
+  end;
+end;
+
+//a manager over the sources One and Two, or just One when two is empty.
+function ManagerOver(const one : TArray<string>; const two : TArray<string>) : IPackageRepositoryManager;
+var
+  loggerIntf : ILogger;
+  factoryIntf : IPackageRepositoryFactory;
+begin
+  SourceFeeds := TCollections.CreateDictionary<string, TArray<string>>;
+  SourceFeeds['One'] := one;
+  SourceFeeds['Two'] := two;
+  loggerIntf := TTestLogger.Create;
+  factoryIntf := TCountingFactory.Create;
+  result := TPackageRepositoryManager.Create(loggerIntf, factoryIntf);
+  if Length(two) > 0 then
+    Assert.IsTrue(result.Initialize(NewConfig(['One', 'Two'])))
+  else
+    Assert.IsTrue(result.Initialize(NewConfig(['One'])));
+end;
+
+procedure TRepositoryManagerTests.Search_Keeps_The_Order_Of_One_Source;
+var
+  manager : IPackageRepositoryManager;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('C', 'A', 'B'), nil);
+    Assert.AreEqual('C,A,B', FeedIds(SearchFeed(manager, 0, 10, 'json')));
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Search_Merges_Several_Sources_By_Position;
+var
+  manager : IPackageRepositoryManager;
+  feed : IPackageSearchResult;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('C', 'A', 'E'), TArray<string>.Create('B', 'C', 'D'));
+    feed := SearchFeed(manager, 0, 10, 'json');
+    Assert.AreEqual('C,B,A,E,D', FeedIds(feed));
+    Assert.AreEqual(Int64(5), feed.TotalCount, 'C once');
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Search_Pages_Of_Several_Sources_Join_Up;
+var
+  manager : IPackageRepositoryManager;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('C', 'A', 'E'), TArray<string>.Create('B', 'C', 'D'));
+    Assert.AreEqual('C,B', FeedIds(SearchFeed(manager, 0, 2, 'json')));
+    Assert.AreEqual('A,E', FeedIds(SearchFeed(manager, 2, 2, 'json')));
+    Assert.AreEqual('D', FeedIds(SearchFeed(manager, 4, 2, 'json')));
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Search_Uses_The_Highest_Version_Of_A_Package;
+var
+  manager : IPackageRepositoryManager;
+  feed : IPackageSearchResult;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('A', 'C'), TArray<string>.Create('B', 'a@2.0.0'));
+    feed := SearchFeed(manager, 0, 10, 'json');
+    Assert.AreEqual('A,B,C', FeedIds(feed), 'it keeps its best position');
+    Assert.AreEqual('2.0.0', feed.Results[0].Version.ToString);
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Feed_Without_Search_Terms_Is_Sorted_By_Id;
+var
+  manager : IPackageRepositoryManager;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('C', 'A'), TArray<string>.Create('B'));
+    Assert.AreEqual('A,B,C', FeedIds(SearchFeed(manager, 0, 10)));
+  finally
+    SourceFeeds := nil;
+  end;
+end;
+
+procedure TRepositoryManagerTests.Search_Is_Partial_When_A_Source_With_Results_Says_So;
+var
+  manager : IPackageRepositoryManager;
+begin
+  try
+    manager := ManagerOver(TArray<string>.Create('A'), TArray<string>.Create('B'));
+    Assert.IsFalse(SearchFeed(manager, 0, 10, 'json').PartialMatch);
+    PartialSource := 'Two';
+    Assert.IsTrue(SearchFeed(manager, 0, 10, 'json').PartialMatch);
+    SourceFeeds.Remove('Two');
+    Assert.IsFalse(SearchFeed(manager, 0, 10, 'json').PartialMatch, 'Two sent nothing');
+  finally
+    PartialSource := '';
+    SourceFeeds := nil;
   end;
 end;
 

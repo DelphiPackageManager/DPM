@@ -402,21 +402,82 @@ begin
 end;
 
 
+//Every package once, at its highest version, sorted by id.
+function MergeById(const feeds : IList<IPackageSearchResult>) : IList<IPackageSearchResultItem>;
+var
+  all : IList<IPackageSearchResultItem>;
+  feed : IPackageSearchResult;
+  item : IPackageSearchResultItem;
+  last : integer;
+begin
+  all := TCollections.CreateList<IPackageSearchResultItem>;
+  for feed in feeds do
+    all.AddRange(feed.Results);
+  all.Sort(
+    function(const Left, Right : IPackageSearchResultItem) : integer
+    begin
+      result := CompareText(Left.Id, Right.Id);
+    end);
+
+  result := TCollections.CreateList<IPackageSearchResultItem>;
+  for item in all do
+  begin
+    last := result.Count - 1;
+    if (last < 0) or (not SameText(result[last].Id, item.Id)) then
+      result.Add(item)
+    else if item.Version > result[last].Version then
+      result[last] := item;
+  end;
+end;
+
+//Every package once, at its highest version, in the order of the sources : the first result of each source, then
+//the second of each, and so on. Asking the sources for more only adds to the end, so pages cut from this join up.
+function MergeByPosition(const feeds : IList<IPackageSearchResult>) : IList<IPackageSearchResultItem>;
+var
+  indexes : IDictionary<string, integer>;
+  feed : IPackageSearchResult;
+  item : IPackageSearchResultItem;
+  position : integer;
+  longest : integer;
+  index : integer;
+begin
+  result := TCollections.CreateList<IPackageSearchResultItem>;
+  indexes := TCollections.CreateDictionary<string, integer>;
+  longest := 0;
+  for feed in feeds do
+    if feed.Results.Count > longest then
+      longest := feed.Results.Count;
+
+  for position := 0 to longest - 1 do
+  begin
+    for feed in feeds do
+    begin
+      if position >= feed.Results.Count then
+        continue;
+      item := feed.Results[position];
+      if not indexes.TryGetValue(LowerCase(item.Id), index) then
+      begin
+        indexes[LowerCase(item.Id)] := result.Count;
+        result.Add(item);
+      end
+      else if item.Version > result[index].Version then
+        result[index] := item;
+    end;
+  end;
+end;
+
 function TPackageRepositoryManager.GetPackageFeed(const cancelToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) : IPackageSearchResult;
 var
   repo : IPackageRepository;
   sources : TStringList;
   searchResult : IPackageSearchResult;
-  allResults : IList<IPackageSearchResultItem>;
+  feeds : IList<IPackageSearchResult>;
   distinctResults : IList<IPackageSearchResultItem>;
-  i: Integer;
-  currentResult : IPackageSearchResultItem;
-  nextResult : IPackageSearchResultItem;
-  count : integer;
   queried : IList<IPackageRepository>;
   sourceOptions : TSearchOptions;
   totalCount : Int64;
   sourceTotal : Int64;
+  received : Int64;
   skip : integer;
   page : IEnumerable<IPackageSearchResultItem>;
 begin
@@ -437,7 +498,7 @@ begin
   else
     sources := nil;
 
-  allResults := TCollections.CreateList<IPackageSearchResultItem>;
+  feeds := TCollections.CreateList<IPackageSearchResult>;
 
   queried := TCollections.CreateList<IPackageRepository>;
   try
@@ -474,6 +535,7 @@ begin
     skip := 0;
   end;
   totalCount := 0;
+  received := 0;
   try
     for repo in queried do
     begin
@@ -486,44 +548,21 @@ begin
       if sourceTotal < sourceOptions.Skip + searchResult.Results.Count then
         sourceTotal := sourceOptions.Skip + searchResult.Results.Count;
       Inc(totalCount, sourceTotal);
-      allResults.AddRange(searchResult.Results);
+      Inc(received, searchResult.Results.Count);
+      if searchResult.PartialMatch and searchResult.Results.Any then
+        result.PartialMatch := true;
+      feeds.Add(searchResult);
     end;
   finally
     if sourceOptions <> options then
       sourceOptions.Free;
   end;
 
-  //sort by id so we can pick out the highest version
-  allresults.Sort(
-    function(const Left, Right : IPackageSearchResultItem) : integer
-    begin
-      result := CompareText(Left.Id, Right.Id);
-    end);
-
-
-  distinctResults := TCollections.CreateList<IPackageSearchResultItem>;
-  currentResult := nil;
-  count := allResults.Count;
-  for i := 0 to count -1 do
-  begin
-    nextResult := allResults.Items[i];
-    if currentResult = nil then
-      currentResult := nextResult
-    else if SameText(currentResult.Id, nextResult.Id) then
-    begin
-      if nextResult.Version > currentResult.Version then
-        currentResult := nextResult;
-    end
-    else
-    begin
-      //new package id, save current
-      distinctResults.Add(currentResult);
-      currentResult := nextResult;
-    end;
-    //last one so just add it
-    if i = count -1 then
-      distinctResults.Add(currentResult);
-  end;
+  //a search is ranked by each source - anything else is a list of packages, by id.
+  if Trim(options.SearchTerms) <> '' then
+    distinctResults := MergeByPosition(feeds)
+  else
+    distinctResults := MergeById(feeds);
 
   page := distinctResults;
   if skip > 0 then
@@ -533,7 +572,7 @@ begin
   result.Results.AddRange(page);
 
   //a package in several sources is in each one's total - take off the ones seen.
-  result.TotalCount := totalCount - (allResults.Count - distinctResults.Count);
+  result.TotalCount := totalCount - (received - distinctResults.Count);
 end;
 
 function TPackageRepositoryManager.GetPackageIcon(const cancelToken : ICancellationToken; const source, packageId, packageVersion : string;
