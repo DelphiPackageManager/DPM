@@ -37,6 +37,9 @@ type
     //the feed worked out each package's hash (writing it beside the package) and then left it out of the results.
     [Test]
     procedure Feed_Items_Carry_The_Package_Hash;
+    //a search for a platform only found packages built for exactly the platforms asked for.
+    [Test]
+    procedure Feed_Of_A_Platform_Includes_Packages_With_Other_Platforms_Too;
   end;
 
   //The index of what the folder's package sidecars held (DPM.Core.Repository.Directory.Index) : a search, the
@@ -167,11 +170,12 @@ begin
 end;
 
 //A package in the folder, as the feed reads it : the .dpkg (only looked for) and the dspec read from it beside it.
-procedure WriteFeedPackage(const folder : string; const id : string);
+procedure WriteFeedPackage(const folder : string; const id : string; const platformBits : string = '0000000000000001';
+                           const platforms : string = 'Win32');
 var
   packageFile : string;
 begin
-  packageFile := TPath.Combine(folder, id + '-delphi12.0-0000000000000001-1.0.0.dpkg');
+  packageFile := TPath.Combine(folder, id + '-delphi12.0-' + platformBits + '-1.0.0.dpkg');
   TFile.WriteAllText(packageFile, 'a package', TEncoding.ASCII);
   TFile.WriteAllText(ChangeFileExt(packageFile, cLegacyPackageSpecExt),
     'metadata:' + sLineBreak +
@@ -183,7 +187,7 @@ begin
     '  license: Apache-2.0' + sLineBreak +
     'targetPlatforms:' + sLineBreak +
     '  - compiler: 12.0' + sLineBreak +
-    '    platforms: [Win32]' + sLineBreak +
+    '    platforms: [' + platforms + ']' + sLineBreak +
     '    template: default' + sLineBreak +
     'templates:' + sLineBreak +
     '  - name: default' + sLineBreak +
@@ -318,6 +322,31 @@ begin
   Assert.AreEqual(THashSHA256.GetHashStringFromFile(TPath.Combine(feedFolder, 'Alpha.Pkg-delphi12.0-0000000000000001-1.0.0.dpkg')),
                   feed.Results[0].Hash);
   Assert.AreEqual(cPackageHashAlgorithm, feed.Results[0].HashAlgorithm);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.Feed_Of_A_Platform_Includes_Packages_With_Other_Platforms_Too;
+var
+  feedFolder : string;
+  repo : IPackageRepository;
+  options : TSearchOptions;
+  feed : IPackageSearchResult;
+begin
+  feedFolder := TPath.Combine(FRoot, 'platforms');
+  ForceDirectories(feedFolder);
+  WriteFeedPackage(feedFolder, 'Alpha.Pkg');
+  WriteFeedPackage(feedFolder, 'Beta.Pkg', '0000000000000011', 'Win32, Win64');
+  repo := NewRepository(feedFolder);
+  options := TSearchOptions.Create;
+  try
+    options.CompilerVersion := TCompilerVersion.Delphi12_0;
+    options.Platforms := [TDPMPlatform.Win64, TDPMPlatform.Win64x];
+    feed := repo.GetPackageFeed(TCancellationTokenSourceFactory.Create.Token, options, TCompilerVersion.Delphi12_0);
+  finally
+    options.Free;
+  end;
+  Assert.AreEqual(1, feed.Results.Count);
+  Assert.AreEqual('Beta.Pkg', feed.Results[0].Id);
+  Assert.AreEqual(Int64(1), feed.TotalCount);
 end;
 
 { index tests }

@@ -167,6 +167,13 @@ type
     //dpm mcp --source restricts what the tools ask.
     [Test]
     procedure Source_Option_Restricts_The_Queries;
+    [Test]
+    procedure Search_Keeps_The_Order_And_Says_When_It_Is_Partial;
+    [Test]
+    procedure Search_That_Matched_Everything_Does_Not_Mention_Partial;
+    //Win64 and Win64x binaries work in place of each other.
+    [Test]
+    procedure Search_Passes_The_Platform_On;
   end;
 
 implementation
@@ -189,6 +196,7 @@ uses
   DPM.Core.Dependency.Version,
   DPM.Core.Package.Interfaces,
   DPM.Core.Package.Classes,
+  DPM.Core.Package.SearchResults,
   DPM.Core.Repository.Interfaces,
   DPM.Core.Configuration.Interfaces,
   DPM.Core.Configuration.Classes,
@@ -954,6 +962,80 @@ begin
   argsDoc.AsMapping.AddOrSetValue('packageId', 'Some.Pkg');
   argsDoc.AsMapping.AddOrSetValue('compiler', '12.0');
   result := tool.Invoke(TCancellationTokenSourceFactory.Create.Token, argsDoc.AsMapping);
+end;
+
+//a feed of two packages, not in id order.
+function TwoPackageFeed(const partialMatch : boolean) : IPackageSearchResult;
+begin
+  result := TDPMPackageSearchResult.Create(0, 2);
+  result.PartialMatch := partialMatch;
+  result.Results.Add(TDPMPackageSearchResultItem.FromError('Zed.Json', TPackageVersion.Parse('1.0.0'), TCompilerVersion.Delphi12_0, ''));
+  result.Results.Add(TDPMPackageSearchResultItem.FromError('Alpha.Json', TPackageVersion.Parse('1.0.0'), TCompilerVersion.Delphi12_0, ''));
+end;
+
+//dpm_search_packages over repository, on 12.0.
+function InvokeSearchTool(const repository : IPackageRepositoryManager; const platform : string = '') : string;
+var
+  logger : ILogger;
+  configuration : IConfiguration;
+  context : IMCPToolContext;
+  tool : IMCPTool;
+  argsDoc : IYAMLDocument;
+begin
+  logger := TTestLogger.Create;
+  configuration := TConfiguration.Create(logger);
+  context := TMCPToolContext.Create(repository, configuration, logger, TCompilerVersion.Delphi12_0, '', '');
+  tool := TMCPSearchPackagesTool.Create(context);
+  argsDoc := TYAML.CreateMapping;
+  argsDoc.AsMapping.AddOrSetValue('query', 'json yaml');
+  argsDoc.AsMapping.AddOrSetValue('compiler', '12.0');
+  if platform <> '' then
+    argsDoc.AsMapping.AddOrSetValue('platform', platform);
+  result := tool.Invoke(TCancellationTokenSourceFactory.Create.Token, argsDoc.AsMapping);
+end;
+
+procedure TMCPPackageToolTests.Search_Keeps_The_Order_And_Says_When_It_Is_Partial;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  text : string;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.Feed := TwoPackageFeed(true);
+  text := InvokeSearchTool(repositoryIntf);
+  reply := ParseOne(text);
+  Assert.AreEqual(2, reply.A['packages'].Count);
+  Assert.IsTrue(Pos('Zed.Json', text) < Pos('Alpha.Json', text), text);
+  Assert.IsTrue(reply.ContainsKey('partialMatch'), text);
+end;
+
+procedure TMCPPackageToolTests.Search_That_Matched_Everything_Does_Not_Mention_Partial;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.Feed := TwoPackageFeed(false);
+  Assert.IsFalse(ParseOne(InvokeSearchTool(repositoryIntf)).ContainsKey('partialMatch'));
+end;
+
+procedure TMCPPackageToolTests.Search_Passes_The_Platform_On;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.Feed := TwoPackageFeed(false);
+  InvokeSearchTool(repositoryIntf);
+  Assert.IsTrue(repository.FeedPlatforms = [], 'no platform was asked for');
+  InvokeSearchTool(repositoryIntf, 'Linux64');
+  Assert.IsTrue(repository.FeedPlatforms = [TDPMPlatform.Linux64]);
+  InvokeSearchTool(repositoryIntf, 'Win64');
+  Assert.IsTrue(repository.FeedPlatforms = [TDPMPlatform.Win64, TDPMPlatform.Win64x]);
 end;
 
 procedure TMCPPackageToolTests.Nothing_Found_With_A_Source_Unavailable_Is_A_Tool_Error;

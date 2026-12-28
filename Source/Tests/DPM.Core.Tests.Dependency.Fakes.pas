@@ -37,6 +37,8 @@ type
     FVersionsSources : string;
     FDownloaded : IList<IPackageInfo>;
     FCancelOn : IDictionary<string, ICancellationTokenSource>;
+    FFeed : IPackageSearchResult;
+    FFeedPlatforms : TDPMPlatforms;
     procedure Count(const counts : IDictionary<string, integer>; const id : string);
   protected
     function UnavailableSources : string;
@@ -76,6 +78,10 @@ type
     property VersionsSources : string read FVersionsSources;
     //the package infos DownloadPackage was asked for - it downloads nothing, and fails.
     property Downloaded : IList<IPackageInfo> read FDownloaded;
+    //what GetPackageFeed returns. It raises ENotImplemented when this is not set.
+    property Feed : IPackageSearchResult read FFeed write FFeed;
+    //the platforms the last GetPackageFeed was restricted to.
+    property FeedPlatforms : TDPMPlatforms read FFeedPlatforms;
   end;
 
   ///<summary>Minimal IPackageCache: canned cached-versions lists per id, and a key-based
@@ -413,7 +419,10 @@ end;
 
 function TFakeRepositoryManager.GetPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) : IPackageSearchResult;
 begin
-  raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageFeed');
+  if FFeed = nil then
+    raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageFeed');
+  FFeedPlatforms := options.Platforms;
+  result := FFeed;
 end;
 
 function TFakeRepositoryManager.GetPackageIcon(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; out noIcon : boolean) : IPackageIcon;

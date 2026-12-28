@@ -1048,7 +1048,8 @@ begin
 
   packageLookup := TCollections.CreateDictionary<string, TPackageFind>  ;
 
-  searchRegEx := GetSearchRegex(options.CompilerVersion, options.Platforms, '');
+  //any platforms here - the pattern matches only exactly the platforms it is given, so they are checked below.
+  searchRegEx := GetSearchRegex(options.CompilerVersion, [], '');
   regex := TRegEx.Create(searchRegEx, [roIgnoreCase]);
 
 
@@ -1071,6 +1072,9 @@ begin
       platformStr := match.Groups[3].Value;
       versionString := match.Groups[4].Value;
       if not TPackageVersion.TryParse(versionString, packageVersion) then
+        continue;
+
+      if (options.Platforms <> []) and (BinStringToDPMPlatforms(platformStr) * options.Platforms = []) then
         continue;
 
       if not options.Prerelease then

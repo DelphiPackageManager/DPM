@@ -161,6 +161,8 @@ begin
     'project, for example "json", "http client", "zip", or a known name like "Spring4D". ' +
     'Returns each package''s id, best matching version, description, licence, authors, tags ' +
     'and the target platforms it supports. ' +
+    'The best match comes first. When "partialMatch" is true, no package matched every word of ' +
+    'the query and these match only some of them, so check that they fit. ' +
     'Packages are published per Delphi compiler version, so results are scoped to one ' +
     'compiler and every response says which was used. ' +
     'This is read only - it never downloads or installs anything. To actually add a package ' +
@@ -173,8 +175,8 @@ var
 begin
   properties := BeginSchema(target);
   AddStringProperty(properties, 'query',
-    'Free text, matched against package id, description and tags. A capability ("json ' +
-    'serialization") works as well as a name ("Spring4D").');
+    'A few key words, not a sentence, matched against package id, description, tags and ' +
+    'readme. A capability ("json serialization") works as well as a name ("Spring4D").');
   AddStringProperty(properties, 'compiler', cCompilerArgDescription);
   AddStringProperty(properties, 'projectPath', cProjectArgDescription);
   AddStringProperty(properties, 'platform',
@@ -192,6 +194,7 @@ var
   options : TSearchOptions;
   compiler : TCompilerVersion;
   wantedPlatform : TDPMPlatform;
+  platform : TDPMPlatform;
   platformText : string;
   searchResult : IPackageSearchResult;
   item : IPackageSearchResultItem;
@@ -219,6 +222,13 @@ begin
     options.Skip := 0;
     options.Take := OptionalIntArg(arguments, 'limit', 20, 1, 100);
     options.Sources := FContext.Sources;
+    //so that the limit counts only packages for the platform. Asks for each platform whose binaries will do.
+    if wantedPlatform <> TDPMPlatform.UnknownPlatform then
+    begin
+      for platform := Low(TDPMPlatform) to High(TDPMPlatform) do
+        if PlatformSatisfiedBy(wantedPlatform, [platform]) then
+          options.Platforms := options.Platforms + [platform];
+    end;
 
     searchResult := FContext.RepositoryManager.GetPackageFeed(cancellationToken, options, compiler);
   finally
@@ -234,12 +244,14 @@ begin
   TJsonUtils.AddCompiler(root, 'compiler', compiler);
   TJsonUtils.AddIfNotEmpty(root, 'query', RequireStringArg(arguments, 'query'));
   root.AddOrSetValue('totalCount', searchResult.TotalCount);
+  if searchResult.PartialMatch then
+    root.AddOrSetValue('partialMatch', true);
 
   packages := root.AddOrSetSequence('packages');
   for item in searchResult.Results do
   begin
-    //The feed does not filter by platform for a search, so do it here rather than pretend the
-    //filter was applied upstream. Win64/Win64x are interchangeable, hence PlatformSatisfiedBy.
+    //A server filters by platform, but older servers and some other kinds of source do not, so check
+    //here as well. Win64/Win64x are interchangeable, hence PlatformSatisfiedBy.
     if (wantedPlatform <> TDPMPlatform.UnknownPlatform) and
        (not PlatformSatisfiedBy(wantedPlatform, item.SupportedPlatforms)) then
       continue;
