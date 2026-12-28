@@ -26,8 +26,12 @@ type
     //what the last search request asked for.
     FSearchSort : string;
     FSearchPlatforms : string;
+    //the last readme request, as it was sent : 'GET <path> HTTP/1.1'.
+    FReadMeRequest : string;
     procedure HandleRequest(AContext : TIdContext; ARequestInfo : TIdHTTPRequestInfo; AResponseInfo : TIdHTTPResponseInfo);
     function Url(const path : string) : string;
+    //a service index with the PackageReadme resource.
+    procedure OfferReadMes;
     function Search(const searchTerms : string; const platforms : TDPMPlatforms; const response : string) : IPackageSearchResult;
   public
     [SetupFixture]
@@ -64,6 +68,28 @@ type
     //older servers don't send it.
     [Test]
     procedure Search_Without_A_Match_Mode_Is_Not_A_Partial_Match;
+    [Test]
+    procedure ReadMe_Is_Returned_As_Text;
+    [Test]
+    procedure ReadMe_That_The_Server_Does_Not_Have_Is_Not_A_Source_Error;
+    //older servers don't offer the resource.
+    [Test]
+    procedure ReadMe_From_A_Server_Without_The_Resource_Is_Empty;
+    [Test]
+    procedure ReadMe_Request_That_Fails_Is_A_Source_Error;
+    [Test]
+    procedure ReadMe_From_A_Server_That_Cannot_Be_Reached_Is_A_Source_Error;
+    //the gallery sends the client on to its cdn.
+    [Test]
+    procedure ReadMe_Redirect_Is_Followed;
+    [Test]
+    procedure ReadMe_Request_Names_The_Package_As_The_Other_Requests_Do;
+    [Test]
+    procedure ReadMe_Bom_Is_Not_Part_Of_The_Text;
+    [Test]
+    procedure ReadMe_That_Is_Not_Utf8_Is_Read_As_Ansi;
+    [Test]
+    procedure Empty_ReadMe_Is_Empty;
   end;
 
 implementation
@@ -81,10 +107,15 @@ uses
   DPM.Core.Configuration.Classes,
   DPM.Core.Package.Classes,
   DPM.Core.Repository.Interfaces,
+  DPM.Core.Repository.Base,
   DPM.Core.Repository.Http,
   TestLogger;
 
 const
+  //routes that are not just a body to send.
+  cServerError = '!500';
+  cRedirect = '!302 ';
+  cReadMeRoute = '/api/v1/package/good.pkg/delphi12.0/1.0.0/readme';
   cGoodItem = '{"id":"Good.Pkg","version":"1.0.0","compiler":"12.0","latestVersion":"1.0.0","platforms":"Win32"}';
   cOtherItem = '{"id":"Other.Pkg","version":"2.0.0","compiler":"12.0","latestVersion":"2.0.0","platforms":"Win32"}';
   cBadVersionItem = '{"id":"Bad.Pkg","version":"not a version","compiler":"12.0","latestVersion":"1.0.0"}';
@@ -177,10 +208,23 @@ begin
     FSearchSort := ARequestInfo.Params.Values['sort'];
     FSearchPlatforms := ARequestInfo.Params.Values['platforms'];
   end;
+  if Pos('/readme ', ARequestInfo.RawHTTPCommand) > 0 then
+    FReadMeRequest := ARequestInfo.RawHTTPCommand;
   AResponseInfo.ContentType := 'application/json';
   AResponseInfo.CharSet := 'utf-8';
   if FRoutes.TryGetValue(LowerCase(ARequestInfo.Document), body) then
   begin
+    if body = cServerError then
+    begin
+      AResponseInfo.ResponseNo := 500;
+      AResponseInfo.ContentText := '{"error":"Storage error"}';
+      exit;
+    end;
+    if Copy(body, 1, Length(cRedirect)) = cRedirect then
+    begin
+      AResponseInfo.Redirect(Url(Copy(body, Length(cRedirect) + 1, MaxInt)));
+      exit;
+    end;
     AResponseInfo.ResponseNo := 200;
     AResponseInfo.ContentText := body;
   end
@@ -375,6 +419,130 @@ var
 begin
   feed := Search('json', [], '{"totalHits":1,"results":[' + cGoodItem + ']}');
   Assert.IsFalse(feed.PartialMatch);
+end;
+
+function ReadMeFrom(const repository : IPackageRepository; const packageVersion : string = '1.0.0') : string;
+begin
+  result := repository.GetPackageReadMe(TCancellationTokenSourceFactory.Create.Token, 'Good.Pkg', packageVersion, TCompilerVersion.Delphi12_0);
+end;
+
+procedure THttpRepositoryTests.OfferReadMes;
+begin
+  FRoutes['/index.json'] := '{"version":"1.0.0","resources":[{"@id":"' + Url('/api/v1/package') + '","@type":"PackageReadme"}]}';
+end;
+
+procedure THttpRepositoryTests.ReadMe_Is_Returned_As_Text;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  FRoutes[cReadMeRoute] := '# Good' + #10 + 'Gr' + #$00F6 + #$00DF + 'e';
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual('# Good' + #10 + 'Gr' + #$00F6 + #$00DF + 'e', ReadMeFrom(repository), false);
+  Assert.AreEqual('', repository.LastError);
+end;
+
+procedure THttpRepositoryTests.ReadMe_That_The_Server_Does_Not_Have_Is_Not_A_Source_Error;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  FReadMeRequest := '';
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual('', ReadMeFrom(repository));
+  Assert.IsTrue(FReadMeRequest <> '', 'the server was asked');
+  Assert.AreEqual('', repository.LastError, 'the source answered');
+end;
+
+procedure THttpRepositoryTests.ReadMe_From_A_Server_Without_The_Resource_Is_Empty;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual('', ReadMeFrom(repository));
+  Assert.AreEqual('', repository.LastError, 'an older server is not a failed one');
+end;
+
+procedure THttpRepositoryTests.ReadMe_Request_That_Fails_Is_A_Source_Error;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  FRoutes[cReadMeRoute] := cServerError;
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual('', ReadMeFrom(repository), 'the error is not the readme');
+  Assert.IsTrue(Pos('500', repository.LastError) > 0, repository.LastError);
+end;
+
+procedure THttpRepositoryTests.ReadMe_From_A_Server_That_Cannot_Be_Reached_Is_A_Source_Error;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/nothing-here.json'), loggerIntf);
+  Assert.AreEqual('', ReadMeFrom(repository));
+  Assert.IsTrue(repository.LastError <> '', 'no service index');
+end;
+
+procedure THttpRepositoryTests.ReadMe_Redirect_Is_Followed;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  FRoutes[cReadMeRoute] := cRedirect + '/cdn/good.readme';
+  FRoutes['/cdn/good.readme'] := '# From the cdn';
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  Assert.AreEqual('# From the cdn', ReadMeFrom(repository), false);
+  Assert.AreEqual('', repository.LastError);
+end;
+
+procedure THttpRepositoryTests.ReadMe_Request_Names_The_Package_As_The_Other_Requests_Do;
+var
+  loggerIntf : ILogger;
+  repository : IPackageRepository;
+begin
+  OfferReadMes;
+  loggerIntf := TTestLogger.Create;
+  repository := NewRepository(Url('/index.json'), loggerIntf);
+  ReadMeFrom(repository, '1.0.0-Beta.1+build.5');
+  //the server lower cases the id itself. The version is compared as it is, and a '+' in a path means a '+'.
+  Assert.AreEqual('GET /api/v1/package/Good.Pkg/delphi12.0/1.0.0-Beta.1+build.5/readme HTTP/1.1', FReadMeRequest, false);
+end;
+
+procedure THttpRepositoryTests.ReadMe_Bom_Is_Not_Part_Of_The_Text;
+begin
+  Assert.AreEqual('Gr' + #$00F6, DecodeReadMe(TBytes.Create($EF, $BB, $BF, $47, $72, $C3, $B6)), false);
+  Assert.AreEqual('Gr' + #$00F6, DecodeReadMe(TBytes.Create($FF, $FE, $47, $00, $72, $00, $F6, $00)), false, 'UTF-16');
+end;
+
+procedure THttpRepositoryTests.ReadMe_That_Is_Not_Utf8_Is_Read_As_Ansi;
+var
+  bytes : TBytes;
+begin
+  //$F6 on its own is not UTF-8. What it is depends on the code page of the machine.
+  bytes := TBytes.Create($47, $72, $F6, $DF, $65);
+  Assert.AreEqual(TEncoding.Default.GetString(bytes), DecodeReadMe(bytes), false);
+  Assert.AreEqual('Gr', Copy(DecodeReadMe(bytes), 1, 2), false);
+end;
+
+procedure THttpRepositoryTests.Empty_ReadMe_Is_Empty;
+var
+  bytes : TBytes;
+begin
+  SetLength(bytes, 0);
+  Assert.AreEqual('', DecodeReadMe(bytes));
+  Assert.AreEqual('', DecodeReadMe(TBytes.Create($EF, $BB, $BF)), 'only a BOM');
 end;
 
 initialization

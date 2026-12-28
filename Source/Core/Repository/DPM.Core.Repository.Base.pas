@@ -30,6 +30,7 @@ interface
 
 uses
   Generics.Defaults,
+  System.SysUtils,
   System.SyncObjs,
   VSoft.CancellationToken,
   Spring.Collections,
@@ -79,6 +80,8 @@ type
     //for state a descendant sets up lazily (a service index, a catalog) - several threads may get there first.
     procedure EnterLock;
     procedure LeaveLock;
+    //for the sources that can't provide one - it returns ''.
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string; virtual;
 
     //exposing these for descendants
     property Logger : ILogger read FLogger;
@@ -94,10 +97,36 @@ type
     destructor Destroy; override;
   end;
 
+//The text of a readme file, by its BOM. Without one it is UTF-8, or the ANSI code page when it isn't valid UTF-8.
+function DecodeReadMe(const bytes : TBytes) : string;
+
 implementation
 
 uses
   WinApi.Windows;
+
+function DecodeReadMe(const bytes : TBytes) : string;
+var
+  encoding : TEncoding;
+  start : integer;
+begin
+  result := '';
+  encoding := nil;
+  start := TEncoding.GetBufferEncoding(bytes, encoding);
+  if Length(bytes) = start then
+    exit;
+  if start = 0 then
+    encoding := TEncoding.UTF8;
+  try
+    result := encoding.GetString(bytes, start, Length(bytes) - start);
+  except
+    on EEncodingError do
+      result := '';
+  end;
+  //bytes that are not valid in the encoding raise in newer Delphi versions, and give '' in XE2.
+  if result = '' then
+    result := TEncoding.Default.GetString(bytes);
+end;
 
 { TBaseRepository }
 
@@ -185,6 +214,11 @@ end;
 function TBaseRepository.GetName : string;
 begin
   result := FName;
+end;
+
+function TBaseRepository.GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
+begin
+  result := '';
 end;
 
 function TBaseRepository.GetRepositoryType : TSourceType;

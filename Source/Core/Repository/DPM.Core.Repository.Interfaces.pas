@@ -77,6 +77,9 @@ type
     //used by the IDE. nil with no LastError means the source has no icon for the version - nil with LastError set means
     //it couldn't be asked.
     function GetPackageIcon(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageIcon;
+    //the text of the version's readme. '' with no LastError means it has none, or this kind of source can't provide
+    //one - '' with LastError set means the source couldn't be asked.
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
     function GetPackageMetaData(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageSearchResultItem;
     function GetPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) :  IPackageSearchResult;
     function GetPackageFeedByIds(const cancellationToken : ICancellationToken;  const ids : IList<IPackageIdentity>; const compilerVersion : TCompilerVersion) :  IPackageSearchResult;
@@ -157,6 +160,10 @@ type
     //noIcon : the source answered, and it has no icon for the version - as opposed to nil because the source couldn't
     //be asked (unreachable, unknown, cancelled), which is worth trying again.
     function GetPackageIcon(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; out noIcon : boolean) : IPackageIcon;
+    //the readme of a version on the source named (see IPackageSearchResultItem.SourceName). '' when the source has none
+    //or can't provide one, when no source has that name, and when the source couldn't be asked - only then does
+    //UnavailableSources name it.
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
 
     function GetInstalledPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const installedPackages : IList<IPackageIdentity>) : IList<IPackageSearchResultItem>;
   end;

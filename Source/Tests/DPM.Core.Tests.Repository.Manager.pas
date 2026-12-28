@@ -58,6 +58,11 @@ type
     procedure Feed_Without_Search_Terms_Is_Sorted_By_Id;
     [Test]
     procedure Search_Is_Partial_When_A_Source_With_Results_Says_So;
+    [Test]
+    procedure ReadMe_Comes_From_The_Source_Named;
+    //'' alone would read as the package having none.
+    [Test]
+    procedure ReadMe_Source_That_Fails_Is_Unavailable;
   end;
 
 implementation
@@ -99,6 +104,7 @@ type
     function GetPackageVersionsWithDependencies(const cancellationToken : ICancellationToken; const id : string; const compilerVersion : TCompilerVersion; const versionRange : TVersionRange; const preRelease : boolean) : IList<IPackageInfo>;
     function GetPackageInfo(const cancellationToken : ICancellationToken; const packageId : IPackageIdentity) : IPackageInfo;
     function GetPackageIcon(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageIcon;
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string; override;
     function GetPackageMetaData(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageSearchResultItem;
     function GetPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) :  IPackageSearchResult;
     function GetPackageFeedByIds(const cancellationToken : ICancellationToken;  const ids : IList<IPackageIdentity>; const compilerVersion : TCompilerVersion) :  IPackageSearchResult;
@@ -196,6 +202,13 @@ begin
   //none of its packages has an icon - Bad* can't be asked.
   result := nil;
   Answer;
+end;
+
+function TCountingSource.GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
+begin
+  result := '';
+  if Answer then
+    result := packageId + ' ' + packageVersion + ' on ' + Name;
 end;
 
 function TCountingSource.GetPackageMetaData(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageSearchResultItem;
@@ -742,6 +755,41 @@ begin
 
   Assert.IsNull(icon);
   Assert.IsFalse(noIcon, 'a cancelled request never asked');
+end;
+
+procedure TRepositoryManagerTests.ReadMe_Comes_From_The_Source_Named;
+var
+  logger : ILogger;
+  factory : IPackageRepositoryFactory;
+  manager : IPackageRepositoryManager;
+  token : ICancellationToken;
+begin
+  logger := TTestLogger.Create;
+  factory := TCountingFactory.Create;
+  manager := TPackageRepositoryManager.Create(logger, factory);
+  Assert.IsTrue(manager.Initialize(NewConfig(['One', 'Two'])));
+  token := TCancellationTokenSourceFactory.Create.Token;
+  Assert.AreEqual('Some.Pkg 1.0.0 on Two', manager.GetPackageReadMe(token, 'two', 'Some.Pkg', '1.0.0', TCompilerVersion.Delphi12_0), false);
+  Assert.AreEqual('', manager.UnavailableSources);
+  Assert.AreEqual('', manager.GetPackageReadMe(token, 'Three', 'Some.Pkg', '1.0.0', TCompilerVersion.Delphi12_0), 'there is no such source');
+end;
+
+procedure TRepositoryManagerTests.ReadMe_Source_That_Fails_Is_Unavailable;
+var
+  logger : ILogger;
+  factory : IPackageRepositoryFactory;
+  manager : IPackageRepositoryManager;
+  token : ICancellationToken;
+begin
+  logger := TTestLogger.Create;
+  factory := TCountingFactory.Create;
+  manager := TPackageRepositoryManager.Create(logger, factory);
+  Assert.IsTrue(manager.Initialize(NewConfig(['Good', 'Bad'])));
+  token := TCancellationTokenSourceFactory.Create.Token;
+  Assert.AreEqual('', manager.GetPackageReadMe(token, 'Bad', 'Some.Pkg', '1.0.0', TCompilerVersion.Delphi12_0));
+  Assert.AreEqual('Bad', manager.UnavailableSources);
+  manager.GetPackageReadMe(token, 'Good', 'Some.Pkg', '1.0.0', TCompilerVersion.Delphi12_0);
+  Assert.AreEqual('', manager.UnavailableSources, 'only the last request counts');
 end;
 
 initialization

@@ -18,6 +18,8 @@ type
     FCacheFolder : string;
     FSourceFile : string;
     FCachedFile : string;
+    //a new folder with Alpha.Pkg 1.0.0, whose readme is readMe - '' for none. specReadMe is what its spec calls it.
+    function ReadMeFeed(const readMe : string; const specReadMe : string = 'docs/README.md') : string;
   public
     [Setup]
     procedure Setup;
@@ -40,6 +42,20 @@ type
     //a search for a platform only found packages built for exactly the platforms asked for.
     [Test]
     procedure Feed_Of_A_Platform_Includes_Packages_With_Other_Platforms_Too;
+    [Test]
+    procedure ReadMe_Is_Read_From_The_Package;
+    [Test]
+    procedure Package_Without_A_ReadMe_Has_None;
+    [Test]
+    procedure ReadMe_Path_In_The_Spec_May_Be_Written_The_Windows_Way;
+    [Test]
+    procedure ReadMe_That_Is_Not_In_The_Package_Is_None;
+    [Test]
+    procedure ReadMe_That_Is_Too_Large_Is_None;
+    [Test]
+    procedure ReadMe_Of_A_Package_That_Cannot_Be_Read_Is_A_Source_Error;
+    [Test]
+    procedure ReadMe_From_A_Folder_That_Is_Gone_Is_A_Source_Error;
   end;
 
   //The index of what the folder's package sidecars held (DPM.Core.Repository.Directory.Index) : a search, the
@@ -170,13 +186,30 @@ begin
 end;
 
 //A package in the folder, as the feed reads it : the .dpkg (only looked for) and the dspec read from it beside it.
+//With a readMe the .dpkg is a real archive that holds it as docs/README.md. specReadMe is what the spec calls it.
 procedure WriteFeedPackage(const folder : string; const id : string; const platformBits : string = '0000000000000001';
-                           const platforms : string = 'Win32');
+                           const platforms : string = 'Win32'; const readMe : string = ''; const specReadMe : string = 'docs/README.md');
 var
   packageFile : string;
+  readMeLine : string;
+  zipFile : TZipFile;
 begin
   packageFile := TPath.Combine(folder, id + '-delphi12.0-' + platformBits + '-1.0.0.dpkg');
-  TFile.WriteAllText(packageFile, 'a package', TEncoding.ASCII);
+  readMeLine := '';
+  if readMe = '' then
+    TFile.WriteAllText(packageFile, 'a package', TEncoding.ASCII)
+  else
+  begin
+    readMeLine := '  readme: ' + specReadMe + sLineBreak;
+    zipFile := TZipFile.Create;
+    try
+      zipFile.Open(packageFile, TZipMode.zmWrite);
+      zipFile.Add(TEncoding.UTF8.GetBytes(readMe), 'docs/README.md');
+      zipFile.Close;
+    finally
+      zipFile.Free;
+    end;
+  end;
   TFile.WriteAllText(ChangeFileExt(packageFile, cLegacyPackageSpecExt),
     'metadata:' + sLineBreak +
     '  id: ' + id + sLineBreak +
@@ -184,6 +217,7 @@ begin
     '  description: feed test package' + sLineBreak +
     '  authors:' + sLineBreak +
     '    - DPM' + sLineBreak +
+    readMeLine +
     '  license: Apache-2.0' + sLineBreak +
     'targetPlatforms:' + sLineBreak +
     '  - compiler: 12.0' + sLineBreak +
@@ -347,6 +381,93 @@ begin
   Assert.AreEqual(1, feed.Results.Count);
   Assert.AreEqual('Beta.Pkg', feed.Results[0].Id);
   Assert.AreEqual(Int64(1), feed.TotalCount);
+end;
+
+//The readme of Alpha.Pkg 1.0.0 in the folder.
+function ReadMeFrom(const repo : IPackageRepository) : string;
+begin
+  result := repo.GetPackageReadMe(TCancellationTokenSourceFactory.Create.Token, 'Alpha.Pkg', '1.0.0', TCompilerVersion.Delphi12_0);
+end;
+
+function TDirectoryRepositoryDownloadTests.ReadMeFeed(const readMe : string; const specReadMe : string) : string;
+begin
+  //a folder of its own each time, so nothing the index recorded for another one can be used.
+  result := TPath.Combine(FRoot, 'readme-' + TPath.GetGUIDFileName(false));
+  ForceDirectories(result);
+  WriteFeedPackage(result, 'Alpha.Pkg', '0000000000000001', 'Win32', readMe, specReadMe);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_Is_Read_From_The_Package;
+var
+  repo : IPackageRepository;
+begin
+  repo := NewRepository(ReadMeFeed('# Alpha'));
+  Assert.AreEqual('# Alpha', ReadMeFrom(repo), false);
+  Assert.AreEqual('', repo.LastError);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.Package_Without_A_ReadMe_Has_None;
+var
+  repo : IPackageRepository;
+begin
+  repo := NewRepository(ReadMeFeed(''));
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.AreEqual('', repo.LastError);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_Path_In_The_Spec_May_Be_Written_The_Windows_Way;
+begin
+  Assert.AreEqual('# Alpha', ReadMeFrom(NewRepository(ReadMeFeed('# Alpha', 'docs\README.md'))), false);
+  Assert.AreEqual('# Alpha', ReadMeFrom(NewRepository(ReadMeFeed('# Alpha', './docs/README.md'))), false);
+  Assert.AreEqual('# Alpha', ReadMeFrom(NewRepository(ReadMeFeed('# Alpha', '.\Docs\readme.md'))), false);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_That_Is_Not_In_The_Package_Is_None;
+var
+  repo : IPackageRepository;
+begin
+  repo := NewRepository(ReadMeFeed('# Alpha', 'other.md'));
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.AreEqual('', repo.LastError);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_That_Is_Too_Large_Is_None;
+var
+  repo : IPackageRepository;
+begin
+  repo := NewRepository(ReadMeFeed(StringOfChar('x', 1024 * 1024)));
+  Assert.AreEqual(1024 * 1024, Length(ReadMeFrom(repo)), 'the largest that is read');
+  repo := NewRepository(ReadMeFeed(StringOfChar('x', 1024 * 1024 + 1)));
+  Assert.AreEqual(0, Length(ReadMeFrom(repo)));
+  Assert.AreEqual('', repo.LastError);
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_Of_A_Package_That_Cannot_Be_Read_Is_A_Source_Error;
+var
+  feedFolder : string;
+  packageFile : string;
+  repo : IPackageRepository;
+begin
+  feedFolder := ReadMeFeed('# Alpha');
+  packageFile := TPath.Combine(feedFolder, 'Alpha.Pkg-delphi12.0-0000000000000001-1.0.0.dpkg');
+  TFile.WriteAllText(packageFile, 'not an archive', TEncoding.ASCII);
+  repo := NewRepository(feedFolder);
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.IsTrue(Pos(packageFile, repo.LastError) > 0, 'with its spec beside it : [' + repo.LastError + ']');
+
+  TFile.Delete(ChangeFileExt(packageFile, cLegacyPackageSpecExt));
+  repo := NewRepository(feedFolder);
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.IsTrue(Pos(packageFile, repo.LastError) > 0, 'with no spec to read : [' + repo.LastError + ']');
+end;
+
+procedure TDirectoryRepositoryDownloadTests.ReadMe_From_A_Folder_That_Is_Gone_Is_A_Source_Error;
+var
+  repo : IPackageRepository;
+begin
+  repo := NewRepository(TPath.Combine(FRoot, 'gone'));
+  Assert.AreEqual('', ReadMeFrom(repo));
+  Assert.IsTrue(repo.LastError <> '', 'the folder could not be asked');
 end;
 
 { index tests }

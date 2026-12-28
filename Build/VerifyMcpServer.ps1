@@ -129,7 +129,7 @@ if ($parsed.Count -ge 3) {
   Check 'modern: tools/list carries ttlMs' ($t.ttlMs -is [int64] -or $t.ttlMs -is [int]) "got '$($t.ttlMs)'"
   Check 'modern: tools/list carries a valid cacheScope' ($t.cacheScope -in @('public','private')) "got '$($t.cacheScope)'"
   Check 'modern: ttlMs is not negative' (($d.ttlMs -ge 0) -and ($t.ttlMs -ge 0)) ''
-  Check 'modern: tools/list returns the five read-only tools' ($parsed[1].result.tools.Count -eq 5) "got $($parsed[1].result.tools.Count)"
+  Check 'modern: tools/list returns the six read-only tools' ($parsed[1].result.tools.Count -eq 6) "got $($parsed[1].result.tools.Count)"
   $readOnly = ($parsed[1].result.tools | Where-Object { $_.annotations.readOnlyHint -ne $true }).Count -eq 0
   Check 'modern: every tool declares readOnlyHint' $readOnly ''
   # An unsupported version must be refused with the list the client can retry from.

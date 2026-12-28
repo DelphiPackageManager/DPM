@@ -109,6 +109,7 @@ type
 
 
     function GetPackageIcon(const cancelToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageIcon;
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string; override;
 
     //commands
     function Push(const cancellationToken : ICancellationToken; const pushOptions : TPushOptions): Boolean;
@@ -560,6 +561,89 @@ begin
         RequestFailed('could not read the package [' + packagFileName + '] : ' + e.Message);
         exit;
       end;
+    end;
+  finally
+    zipFile.Free;
+  end;
+end;
+
+//entryName with forward slashes, and without a leading './'.
+function NormaliseEntryName(const entryName : string) : string;
+begin
+  result := StringReplace(Trim(entryName), '\', '/', [rfReplaceAll]);
+  while Copy(result, 1, 2) = './' do
+    Delete(result, 1, 2);
+end;
+
+//The entry a spec's readme path names, or -1. dpm pack writes the path as the entry is named, but a spec written by
+//other means may not. Not TZipFile.IndexOf - whether that ignores case depends on the Delphi version.
+function IndexOfReadMe(const zipFile : TZipFile; const readMe : string) : integer;
+var
+  i : integer;
+  wanted : string;
+begin
+  result := -1;
+  wanted := NormaliseEntryName(readMe);
+  for i := 0 to zipFile.FileCount - 1 do
+    if SameText(NormaliseEntryName(zipFile.FileName[i]), wanted) then
+      exit(i);
+end;
+
+function TDirectoryPackageRepository.GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId, packageVersion : string; const compilerVersion : TCompilerVersion) : string;
+const
+  //the same limit as the gallery.
+  cMaxReadMeSize = 1024 * 1024;
+var
+  matchingFiles : IList<string>;
+  packageFileName : string;
+  metadata : IPackageSearchResultItem;
+  zipFile : TZipFile;
+  entryIndex : integer;
+  bytes : TBytes;
+begin
+  result := '';
+  matchingFiles := DoExactList(packageId, compilerVersion, [], packageVersion);
+  if matchingFiles.Count = 0 then
+  begin
+    //listing a folder that isn't there finds nothing, which is not the same as the folder not having the package.
+    if not DirectoryExists(SourceUri) then
+      RequestFailed('could not be reached : the folder [' + SourceUri + '] was not found');
+    exit;
+  end;
+  packageFileName := matchingFiles[0];
+
+  zipFile := TZipFile.Create;
+  try
+    try
+      metadata := GetPackageMetaData(cancellationToken, packageId, packageVersion, compilerVersion);
+      if cancellationToken.IsCancelled then
+        exit;
+      if metadata = nil then
+      begin
+        //the package is there, so this is not the same as it having no readme.
+        RequestFailed('could not read the details of the package [' + packageFileName + ']');
+        exit;
+      end;
+      if metadata.ReadMe = '' then
+        exit;
+
+      zipFile.Open(packageFileName, TZipMode.zmRead);
+      entryIndex := IndexOfReadMe(zipFile, metadata.ReadMe);
+      if entryIndex = -1 then
+      begin
+        Logger.Verbose('The package [' + packageFileName + '] does not contain its readme [' + metadata.ReadMe + ']');
+        exit;
+      end;
+      if zipFile.FileInfo[entryIndex].UncompressedSize > cMaxReadMeSize then
+      begin
+        Logger.Verbose('The readme of [' + packageFileName + '] is too large to show');
+        exit;
+      end;
+      zipFile.Read(entryIndex, bytes);
+      result := DecodeReadMe(bytes);
+    except
+      on e : Exception do
+        RequestFailed('could not read the package [' + packageFileName + '] : ' + e.Message);
     end;
   finally
     zipFile.Free;

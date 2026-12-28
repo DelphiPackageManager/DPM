@@ -101,6 +101,7 @@ type
     function InstallPackageInPlace(const cancellationToken : ICancellationToken; const packageInfo : IPackageInfo; const targetDir : string) : boolean;
     function GetPackageInfo(const cancellationToken : ICancellationToken; const packageId : IPackageIdentity) : IPackageInfo;
     function GetPackageIcon(const cancelToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; out noIcon : boolean) : IPackageIcon;
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
     function GetPackageVersions(const cancellationToken : ICancellationToken; const compilerVersion : TCompilerVersion; const packageId : string; const includePrerelease : boolean; const sources : string = '') : IList<TPackageVersion>; overload;
 
     function GetPackageVersionsWithDependencies(const cancellationToken : ICancellationToken; const compilerVersion : TCompilerVersion;
@@ -605,6 +606,33 @@ begin
   //Icon requests each run on a thread of their own, so a failure noted here would never be cleared by a later
   //request on this thread - and a failed icon is not a reason to tell the user the source is unavailable.
   repo.ClearLastError;
+end;
+
+function TPackageRepositoryManager.GetPackageReadMe(const cancellationToken : ICancellationToken; const source, packageId, packageVersion : string;
+                                                    const compilerVersion : TCompilerVersion) : string;
+var
+  repo : IPackageRepository;
+begin
+  FLogger.Debug('TPackageRepositoryManager.GetPackageReadMe');
+  Assert(FConfiguration <> nil);
+  result := '';
+
+  //Initialize reported why.
+  if not UpdateRepositories then
+    exit;
+  BeginRequest;
+
+  repo := GetRepositoryByName(source);
+  if repo = nil then
+  begin
+    FLogger.Debug('No repository for source [' + source + '] - no readme.');
+    exit;
+  end;
+  if cancellationToken.IsCancelled then
+    exit;
+
+  result := repo.GetPackageReadMe(cancellationToken, packageId, packageVersion, compilerVersion);
+  NoteUnavailable(repo);
 end;
 
 function TPackageRepositoryManager.GetPackageInfo(const cancellationToken : ICancellationToken; const packageId : IPackageIdentity) : IPackageInfo;

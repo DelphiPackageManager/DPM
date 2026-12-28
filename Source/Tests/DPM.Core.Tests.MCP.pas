@@ -174,6 +174,26 @@ type
     //Win64 and Win64x binaries work in place of each other.
     [Test]
     procedure Search_Passes_The_Platform_On;
+    [Test]
+    procedure Info_Describes_The_Version_Asked_For;
+    [Test]
+    procedure ReadMe_Is_Returned_Whole_When_It_Fits;
+    //whatever is in it, the reply is one line of json.
+    [Test]
+    procedure ReadMe_Text_Survives_The_Reply;
+    [Test]
+    procedure Long_ReadMe_Is_Cut_And_Says_So;
+    [Test]
+    procedure Cut_ReadMe_Does_Not_Split_A_Character;
+    [Test]
+    procedure Package_Without_A_ReadMe_Is_An_Answer;
+    [Test]
+    procedure ReadMe_From_A_Source_That_Fails_Is_A_Tool_Error;
+    [Test]
+    procedure ReadMe_Is_Asked_Of_The_Source_That_Has_The_Package;
+    //a newer version may be on the source that could not be asked.
+    [Test]
+    procedure ReadMe_Found_With_A_Source_Unavailable_Says_So;
   end;
 
 implementation
@@ -181,6 +201,7 @@ implementation
 uses
   System.SysUtils,
   Spring.Collections,
+  JsonDataObjects,
   VSoft.CancellationToken,
   VSoft.YAML,
   DPM.Core.Types,
@@ -1037,6 +1058,202 @@ begin
   Assert.IsTrue(repository.FeedPlatforms = [TDPMPlatform.Linux64]);
   InvokeSearchTool(repositoryIntf, 'Win64');
   Assert.IsTrue(repository.FeedPlatforms = [TDPMPlatform.Win64, TDPMPlatform.Win64x]);
+end;
+
+//tool over repository, asked for Some.Pkg 1.0.0 on 12.0.
+function InvokeVersionTool(const tool : IMCPTool; const maxLength : integer = 0) : string;
+var
+  argsDoc : IYAMLDocument;
+begin
+  argsDoc := TYAML.CreateMapping;
+  argsDoc.AsMapping.AddOrSetValue('packageId', 'Some.Pkg');
+  argsDoc.AsMapping.AddOrSetValue('version', '1.0.0');
+  argsDoc.AsMapping.AddOrSetValue('compiler', '12.0');
+  if maxLength > 0 then
+    argsDoc.AsMapping.AddOrSetValue('maxLength', maxLength);
+  result := tool.Invoke(TCancellationTokenSourceFactory.Create.Token, argsDoc.AsMapping);
+end;
+
+function NewToolContext(const repository : IPackageRepositoryManager) : IMCPToolContext;
+var
+  logger : ILogger;
+  configuration : IConfiguration;
+begin
+  logger := TTestLogger.Create;
+  configuration := TConfiguration.Create(logger);
+  result := TMCPToolContext.Create(repository, configuration, logger, TCompilerVersion.Delphi12_0, '', '');
+end;
+
+//Some.Pkg 1.0.0 as the source Gallery describes it.
+function SomePackage : IPackageSearchResultItem;
+var
+  jsonObj : TJsonObject;
+begin
+  jsonObj := TJsonObject.Create;
+  try
+    jsonObj.S['id'] := 'Some.Pkg';
+    jsonObj.S['version'] := '1.0.0';
+    jsonObj.S['compiler'] := '12.0';
+    jsonObj.S['repositoryUrl'] := 'https://example.com/some';
+    result := TDPMPackageSearchResultItem.FromJson('Gallery', jsonObj);
+  finally
+    jsonObj.Free;
+  end;
+end;
+
+//dpm_package_readme over repository, which has readMe for Some.Pkg 1.0.0.
+function InvokeReadMeTool(const repository : TFakeRepositoryManager; const readMe : string; const maxLength : integer = 0) : string;
+var
+  context : IMCPToolContext;
+  tool : IMCPTool;
+begin
+  repository.Metadata := SomePackage;
+  repository.ReadMe := readMe;
+  context := NewToolContext(repository);
+  tool := TMCPPackageReadMeTool.Create(context);
+  result := InvokeVersionTool(tool, maxLength);
+end;
+
+procedure TMCPPackageToolTests.Info_Describes_The_Version_Asked_For;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  context : IMCPToolContext;
+  tool : IMCPTool;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.Metadata := SomePackage;
+  context := NewToolContext(repositoryIntf);
+  tool := TMCPPackageInfoTool.Create(context);
+  reply := ParseOne(InvokeVersionTool(tool));
+  Assert.AreEqual('Some.Pkg', reply.S['id']);
+  Assert.AreEqual('1.0.0', reply.S['version']);
+  Assert.AreEqual('Gallery', reply.S['sourceName']);
+  Assert.IsTrue(reply.ContainsKey('dependencies'));
+end;
+
+procedure TMCPPackageToolTests.ReadMe_Is_Returned_Whole_When_It_Fits;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  reply := ParseOne(InvokeReadMeTool(repository, '# Some' + #10 + 'uses "Some.Unit";'));
+  Assert.AreEqual('# Some' + #10 + 'uses "Some.Unit";', reply.S['readme'], false);
+  Assert.AreEqual('Some.Pkg', reply.S['packageId']);
+  Assert.AreEqual('1.0.0', reply.S['version']);
+  Assert.AreEqual('delphi12.0', reply.S['compiler']);
+  Assert.IsFalse(reply.ContainsKey('truncated'));
+  Assert.IsFalse(reply.ContainsKey('note'));
+end;
+
+procedure TMCPPackageToolTests.ReadMe_Text_Survives_The_Reply;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  readMe : string;
+  text : string;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  readMe := '# Some' + #13#10 + #9 + 'path := ''C:\temp'';' + #13#10 + '{"id": 1}' + #10 + #$D83D#$DE80 + ' Gr' + #$00F6 + #$00DF + 'e' + #10#10;
+  text := InvokeReadMeTool(repository, readMe);
+  Assert.AreEqual(0, Pos(#10, text), text);
+  Assert.AreEqual(readMe, ParseOne(text).S['readme'], false);
+end;
+
+procedure TMCPPackageToolTests.Long_ReadMe_Is_Cut_And_Says_So;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  reply := ParseOne(InvokeReadMeTool(repository, StringOfChar('x', 5000), 1000));
+  Assert.AreEqual(1000, Length(reply.S['readme']));
+  Assert.IsTrue(reply.B['truncated']);
+  Assert.AreEqual(5000, reply.I['totalLength']);
+end;
+
+procedure TMCPPackageToolTests.Cut_ReadMe_Does_Not_Split_A_Character;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  //the 1000th char is the first half of a surrogate pair.
+  reply := ParseOne(InvokeReadMeTool(repository, StringOfChar('x', 999) + #$D83D#$DE80 + 'yy', 1000));
+  Assert.AreEqual(StringOfChar('x', 999), reply.S['readme'], false);
+  //and here the second half.
+  reply := ParseOne(InvokeReadMeTool(repository, StringOfChar('x', 998) + #$D83D#$DE80 + 'yy', 1000));
+  Assert.AreEqual(StringOfChar('x', 998) + #$D83D#$DE80, reply.S['readme'], false);
+end;
+
+procedure TMCPPackageToolTests.Package_Without_A_ReadMe_Is_An_Answer;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  reply := ParseOne(InvokeReadMeTool(repository, ''));
+  Assert.IsFalse(reply.ContainsKey('readme'));
+  Assert.IsTrue(reply.ContainsKey('note'));
+  Assert.AreEqual('https://example.com/some', reply.S['repositoryUrl'], 'somewhere else to look');
+end;
+
+procedure TMCPPackageToolTests.ReadMe_From_A_Source_That_Fails_Is_A_Tool_Error;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  error : string;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.Unavailable := 'Gallery (timed out)';
+  error := '';
+  try
+    InvokeReadMeTool(repository, '');
+  except
+    on e : EMCPToolError do
+      error := e.Message;
+  end;
+  Assert.IsTrue(Pos('Gallery', error) > 0, 'a tool error naming the source : [' + error + ']');
+end;
+
+procedure TMCPPackageToolTests.ReadMe_Is_Asked_Of_The_Source_That_Has_The_Package;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  reply := ParseOne(InvokeReadMeTool(repository, '# Some'));
+  Assert.AreEqual('Gallery|Some.Pkg|1.0.0|delphi12.0', repository.ReadMeRequest);
+  Assert.AreEqual('Gallery', reply.S['sourceName']);
+end;
+
+procedure TMCPPackageToolTests.ReadMe_Found_With_A_Source_Unavailable_Says_So;
+var
+  repository : TFakeRepositoryManager;
+  repositoryIntf : IPackageRepositoryManager;
+  reply : IYAMLMapping;
+begin
+  repository := TFakeRepositoryManager.Create;
+  repositoryIntf := repository;
+  repository.Unavailable := 'Mirror';
+  reply := ParseOne(InvokeReadMeTool(repository, '# Some'));
+  Assert.AreEqual('# Some', reply.S['readme']);
+  Assert.AreEqual('Mirror', reply.S['unavailableSources']);
 end;
 
 procedure TMCPPackageToolTests.Nothing_Found_With_A_Source_Unavailable_Is_A_Tool_Error;

@@ -124,6 +124,9 @@ begin
     '- Platforms are names like Win32, Win64, Linux64, Android64, iOS64, MacOS64.' + sLineBreak +
     '- Start with dpm_project_info when working in a project: it reports the compiler version ' +
     'and platforms the other tools should use.' + sLineBreak +
+    '- Before you choose a library, or write generic code such as JSON, HTTP or logging, call ' +
+    'dpm_search_packages. Before you write code against a package, call dpm_package_readme for ' +
+    'the version the project references.' + sLineBreak +
     sLineBreak +
     'Every tool here is READ ONLY - nothing installs, downloads or modifies a project. ' +
     'To actually add a package, run the CLI in a shell:' + sLineBreak +
@@ -190,6 +193,7 @@ begin
   registry.Add(TMCPSearchPackagesTool.Create(context));
   registry.Add(TMCPPackageInfoTool.Create(context));
   registry.Add(TMCPPackageVersionsTool.Create(context));
+  registry.Add(TMCPPackageReadMeTool.Create(context));
   registry.Add(TMCPProjectInfoTool.Create(context));
   registry.Add(TMCPWhyPackageTool.Create(context));
 

@@ -72,6 +72,7 @@ type
 
 
     function GetPackageIcon(const cancelToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : IPackageIcon;
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string; override;
     function GetPackageMetaData(const cancellationToken: ICancellationToken; const packageId: string; const packageVersion: string; const compilerVersion: TCompilerVersion): IPackageSearchResultItem;
 
 
@@ -713,6 +714,69 @@ begin
   end;
   //the icon owns the stream.
   result := CreatePackageIcon(iconKind, stream);
+end;
+
+function TDPMServerPackageRepository.GetPackageReadMe(const cancellationToken : ICancellationToken; const packageId, packageVersion : string; const compilerVersion : TCompilerVersion) : string;
+var
+  httpClient : IHttpClient;
+  request : IHttpRequest;
+  response : IHttpResponse;
+  serviceIndex : IServiceIndex;
+  serviceItem : IServiceIndexItem;
+  path : string;
+  bytes : TBytes;
+  uri : IUri;
+begin
+  result := '';
+  serviceIndex := GetServiceIndex(cancellationToken);
+  if serviceIndex = nil then
+    exit;
+
+  serviceItem := serviceIndex.FindItem('PackageReadme');
+  if serviceItem = nil then
+  begin
+    //an older server - it works, so this is not a failure.
+    Logger.Verbose('Source [' + Name + '] does not provide readmes');
+    exit;
+  end;
+  uri := TUriFactory.Parse(serviceItem.ResourceUrl);
+  path := Format('%s/%s/%s/%s/readme', [uri.AbsolutePath, packageId, CompilerToString(compilerVersion), packageVersion]);
+
+  httpClient := THttpClientFactory.CreateClient(uri.BaseUriString);
+
+  request := httpClient.CreateRequest(path)
+                       .WithHeader(cClientVersionHeader,cDPMClientVersion)
+                       .WithHeader(cUserAgentHeader,cDPMUserAgent);
+  try
+    response := httpClient.Get(request, cancellationToken);
+  except
+    on ex : Exception do
+    begin
+      RequestFailed('request failed : ' + CleanMessage(ex.Message));
+      exit;
+    end;
+  end;
+
+  //The server's answer when the version has no readme - an answer, not a failure ('' with no LastError).
+  if response.StatusCode = 404 then
+  begin
+    Logger.Verbose('Source [' + Name + '] has no readme for [' + packageId + ' ' + packageVersion + ']');
+    exit;
+  end;
+
+  if response.StatusCode <> 200 then
+  begin
+    RequestFailed('returned an error : ' + ResponseError(response));
+    exit;
+  end;
+
+  if response.ContentLength = 0 then
+    exit;
+
+  SetLength(bytes, response.ContentLength);
+  response.ResponseStream.Seek(0, soFromBeginning);
+  response.ResponseStream.ReadBuffer(bytes[0], Length(bytes));
+  result := DecodeReadMe(bytes);
 end;
 
 function TDPMServerPackageRepository.GetPackageInfo(const cancellationToken : ICancellationToken; const packageId : IPackageIdentity) : IPackageInfo;

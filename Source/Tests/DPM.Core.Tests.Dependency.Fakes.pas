@@ -39,6 +39,9 @@ type
     FCancelOn : IDictionary<string, ICancellationTokenSource>;
     FFeed : IPackageSearchResult;
     FFeedPlatforms : TDPMPlatforms;
+    FMetadata : IPackageSearchResultItem;
+    FReadMe : string;
+    FReadMeRequest : string;
     procedure Count(const counts : IDictionary<string, integer>; const id : string);
   protected
     function UnavailableSources : string;
@@ -59,6 +62,7 @@ type
     function GetPackageMetaData(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; const sources : string = '') : IPackageSearchResultItem;
     function GetPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) : IPackageSearchResult;
     function GetPackageIcon(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; out noIcon : boolean) : IPackageIcon;
+    function GetPackageReadMe(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
     function GetInstalledPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const installedPackages : IList<IPackageIdentity>) : IList<IPackageSearchResultItem>;
   public
     constructor Create;
@@ -82,6 +86,12 @@ type
     property Feed : IPackageSearchResult read FFeed write FFeed;
     //the platforms the last GetPackageFeed was restricted to.
     property FeedPlatforms : TDPMPlatforms read FFeedPlatforms;
+    //what GetPackageMetaData returns. It raises ENotImplemented when this is not set.
+    property Metadata : IPackageSearchResultItem read FMetadata write FMetadata;
+    //what GetPackageReadMe returns.
+    property ReadMe : string read FReadMe write FReadMe;
+    //what the last GetPackageReadMe asked for : 'source|id|version|compiler'.
+    property ReadMeRequest : string read FReadMeRequest;
   end;
 
   ///<summary>Minimal IPackageCache: canned cached-versions lists per id, and a key-based
@@ -414,7 +424,9 @@ end;
 
 function TFakeRepositoryManager.GetPackageMetaData(const cancellationToken : ICancellationToken; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; const sources : string) : IPackageSearchResultItem;
 begin
-  raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageMetaData');
+  if FMetadata = nil then
+    raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageMetaData');
+  result := FMetadata;
 end;
 
 function TFakeRepositoryManager.GetPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const compilerVersion : TCompilerVersion) : IPackageSearchResult;
@@ -428,6 +440,12 @@ end;
 function TFakeRepositoryManager.GetPackageIcon(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion; out noIcon : boolean) : IPackageIcon;
 begin
   raise ENotImplemented.Create('TFakeRepositoryManager.GetPackageIcon');
+end;
+
+function TFakeRepositoryManager.GetPackageReadMe(const cancellationToken : ICancellationToken; const source : string; const packageId : string; const packageVersion : string; const compilerVersion : TCompilerVersion) : string;
+begin
+  FReadMeRequest := source + '|' + packageId + '|' + packageVersion + '|' + CompilerToString(compilerVersion);
+  result := FReadMe;
 end;
 
 function TFakeRepositoryManager.GetInstalledPackageFeed(const cancellationToken : ICancellationToken; const options : TSearchOptions; const installedPackages : IList<IPackageIdentity>) : IList<IPackageSearchResultItem>;
