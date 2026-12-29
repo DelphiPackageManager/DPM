@@ -21,6 +21,13 @@ type
     procedure Only_The_Id_Counts_Until_The_Search_Has_An_Answer;
   end;
 
+  [TestFixture]
+  TComparePackageRanksTests = class
+  published
+    procedure The_Order_Of_The_Search_Results_Counts;
+    procedure Packages_The_Search_Did_Not_Find_Come_Last_By_Id;
+  end;
+
 implementation
 
 uses
@@ -29,13 +36,13 @@ uses
 
 { TInstalledPackageMatchesTests }
 
-function Found(const ids : array of string) : ISet<string>;
+function Found(const ids : array of string) : IDictionary<string, integer>;
 var
   i : integer;
 begin
-  result := CreatePackageIdSet;
+  result := CreatePackageRanks;
   for i := Low(ids) to High(ids) do
-    result.Add(ids[i]);
+    result.Add(ids[i], i);
 end;
 
 procedure TInstalledPackageMatchesTests.Everything_Matches_Without_Search_Text;
@@ -66,7 +73,41 @@ begin
   Assert.IsFalse(InstalledPackageMatches('VSoft.YAML', 'json', nil));
 end;
 
+{ TComparePackageRanksTests }
+
+function Sorted(const ids : array of string; const ranks : IDictionary<string, integer>) : string;
+var
+  list : IList<string>;
+  id : string;
+begin
+  list := TCollections.CreateList<string>;
+  for id in ids do
+    list.Add(id);
+  list.Sort(
+    function(const Left, Right : string) : integer
+    begin
+      result := ComparePackageRanks(Left, Right, ranks);
+    end);
+  result := '';
+  for id in list do
+    result := result + id + ' ';
+end;
+
+procedure TComparePackageRanksTests.The_Order_Of_The_Search_Results_Counts;
+begin
+  Assert.AreEqual('VSoft.JsonDataObjects vsoft.yaml VSoft.HttpClient ',
+    Sorted(['VSoft.HttpClient', 'VSoft.JsonDataObjects', 'vsoft.yaml'],
+      Found(['NesLib.Json', 'VSoft.JsonDataObjects', 'VSoft.YAML', 'VSoft.HttpClient'])), false);
+end;
+
+procedure TComparePackageRanksTests.Packages_The_Search_Did_Not_Find_Come_Last_By_Id;
+begin
+  Assert.AreEqual('VSoft.YAML A.Json B.Json ',
+    Sorted(['B.Json', 'VSoft.YAML', 'A.Json'], Found(['VSoft.YAML'])), false);
+end;
+
 initialization
   TDUnitX.RegisterTestFixture(TInstalledPackageMatchesTests);
+  TDUnitX.RegisterTestFixture(TComparePackageRanksTests);
 
 end.

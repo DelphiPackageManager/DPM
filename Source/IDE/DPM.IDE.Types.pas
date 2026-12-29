@@ -123,20 +123,27 @@ function IsDarkBackground(const backgroundColor : TColor) : boolean;
 function GetLinkColor(const backgroundColor : TColor) : TColor;
 
 ///<summary>
-///  An empty set of package ids, which ignores case.
+///  For the places of packages in the results of a search, by package id. Ignores the case of the id.
 ///</summary>
-function CreatePackageIdSet : ISet<string>;
+function CreatePackageRanks : IDictionary<string, integer>;
 
 ///<summary>
 ///  Whether the package list shows an installed package while searchText is searched for : when its id contains the
 ///  text, or when the search found it - a server also looks at the description, tags and readme.
-///  foundIds is nil until the search has an answer.
+///  ranks is nil until the search has an answer.
 ///</summary>
-function InstalledPackageMatches(const packageId : string; const searchText : string; const foundIds : ISet<string>) : boolean;
+function InstalledPackageMatches(const packageId : string; const searchText : string; const ranks : IDictionary<string, integer>) : boolean;
+
+///<summary>
+///  Compares two packages for a list in the order of the search results. Packages the search did not find come last,
+///  by id.
+///</summary>
+function ComparePackageRanks(const leftId : string; const rightId : string; const ranks : IDictionary<string, integer>) : integer;
 
 implementation
 
 uses
+  System.SysUtils,
   System.Generics.Defaults,
   DPM.Core.Utils.Strings;
 
@@ -158,16 +165,33 @@ begin
     result := cDPMLinkColorLight;
 end;
 
-function CreatePackageIdSet : ISet<string>;
+function CreatePackageRanks : IDictionary<string, integer>;
 begin
-  result := TCollections.CreateSet<string>(TIStringComparer.Ordinal);
+  result := TCollections.CreateDictionary<string, integer>(TIStringComparer.Ordinal);
 end;
 
-function InstalledPackageMatches(const packageId : string; const searchText : string; const foundIds : ISet<string>) : boolean;
+function InstalledPackageMatches(const packageId : string; const searchText : string; const ranks : IDictionary<string, integer>) : boolean;
 begin
   result := (searchText = '') or TStringUtils.Contains(packageId, searchText, true);
-  if (not result) and (foundIds <> nil) then
-    result := foundIds.Contains(packageId);
+  if (not result) and (ranks <> nil) then
+    result := ranks.ContainsKey(packageId);
+end;
+
+function ComparePackageRanks(const leftId : string; const rightId : string; const ranks : IDictionary<string, integer>) : integer;
+var
+  leftRank : integer;
+  rightRank : integer;
+begin
+  if not ranks.TryGetValue(leftId, leftRank) then
+    leftRank := MaxInt;
+  if not ranks.TryGetValue(rightId, rightRank) then
+    rightRank := MaxInt;
+  if leftRank < rightRank then
+    result := -1
+  else if leftRank > rightRank then
+    result := 1
+  else
+    result := CompareText(leftId, rightId);
 end;
 
 { TViewLifetime }

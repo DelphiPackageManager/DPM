@@ -182,9 +182,9 @@ type
     FImplicitPackages : IList<IPackageSearchResultItem>;
     // packages found by searching
     FAvailablePackages : IList<IPackageSearchResultItem>;
-    //the ids of all the packages the search found, also those that are installed and so not in FAvailablePackages.
+    //the places of all the packages the search found, also those that are installed and so not in FAvailablePackages.
     //nil until it has an answer.
-    FFoundIds : ISet<string>;
+    FFoundRanks : IDictionary<string, integer>;
 
     FCurrentPackage : IPackageSearchResultItem;
 
@@ -281,6 +281,7 @@ implementation
 
 uses
   System.Diagnostics,
+  System.Generics.Defaults,
   Winapi.ActiveX,
   Winapi.CommCtrl,
 {$IF CompilerVersion > 34.0 }
@@ -686,17 +687,28 @@ procedure TDPMEditViewFrame.FilterInstalledPackages(const searchTxt : string);
 var
   installed : IList<IPackageSearchResultItem>;
   implicit : IList<IPackageSearchResultItem>;
+  byRank : TComparison<IPackageSearchResultItem>;
 begin
   installed := TCollections.CreateList<IPackageSearchResultItem>(FAllInstalledPackages.Where(
     function(const pkg : IPackageSearchResultItem) : boolean
     begin
-      result := (not pkg.IsTransitive) and InstalledPackageMatches(pkg.Id, searchTxt, FFoundIds);
+      result := (not pkg.IsTransitive) and InstalledPackageMatches(pkg.Id, searchTxt, FFoundRanks);
     end));
   implicit := TCollections.CreateList<IPackageSearchResultItem>(FAllInstalledPackages.Where(
     function(const pkg : IPackageSearchResultItem) : boolean
     begin
-      result := pkg.IsTransitive and InstalledPackageMatches(pkg.Id, searchTxt, FFoundIds);
+      result := pkg.IsTransitive and InstalledPackageMatches(pkg.Id, searchTxt, FFoundRanks);
     end));
+  //best match first, the same as the available packages. Without search text the lists stay in order of id.
+  if (searchTxt <> '') and (FFoundRanks <> nil) then
+  begin
+    byRank := function(const left, right : IPackageSearchResultItem) : integer
+      begin
+        result := ComparePackageRanks(left.Id, right.Id, FFoundRanks);
+      end;
+    installed.Sort(byRank);
+    implicit.Sort(byRank);
+  end;
   FInstalledPackages := installed;
   FImplicitPackages := implicit;
 
@@ -740,7 +752,7 @@ begin
   FLock.Acquire;
   try
     FAvailablePackages.Clear;
-    FFoundIds := nil;
+    FFoundRanks := nil;
     if refreshInstalled then
     begin
       FAllInstalledPackages.Clear;
@@ -860,7 +872,7 @@ begin
       packageRef : IPackageReference;
       toRemove : IList<IPackageSearchResultItem>;
       available : IList<IPackageSearchResultItem>;
-      foundIds : ISet<string>;
+      ranks : IDictionary<string, integer>;
     begin
       if (not lifetime.Alive) or (generation <> FLoadGeneration) then
         exit;
@@ -872,11 +884,12 @@ begin
       if available = nil then
         available := TCollections.CreateList<IPackageSearchResultItem>;
       toRemove := TCollections.CreateList<IPackageSearchResultItem>;
-      foundIds := CreatePackageIdSet;
+      ranks := CreatePackageRanks;
       // some of the available packages may already be installed, so we need to check for that.
       for item in available do
       begin
-        foundIds.Add(item.Id);
+        if not ranks.ContainsKey(item.Id) then
+          ranks.Add(item.Id, ranks.Count);
         packageRef := FindPackageRef(FPackageReferences, item.Id, false);
         if packageRef <> nil then
           toRemove.Add(item);
@@ -889,7 +902,7 @@ begin
         FAvailablePackages := available;
         //the installed ones it found move to the lists of installed packages. When those are still loading they
         //are filtered again once they are there.
-        FFoundIds := foundIds;
+        FFoundRanks := ranks;
         filterProc(searchTxt);
         CalculateIndexes;
         FScrollList.Invalidate;
