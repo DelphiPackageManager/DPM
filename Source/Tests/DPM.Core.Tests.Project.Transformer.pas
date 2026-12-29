@@ -48,11 +48,11 @@ type
     procedure FixtureTearDown;
 
     [Test]
-    [TestCase('XE2', '1,13.4')]
-    [TestCase('XE5', '4,15.1')]
-    [TestCase('10.4', '12,19.2')]
-    [TestCase('11', '13,19.5')]
-    [TestCase('12', '14,20.3')]
+    [NamedTestCase('XE2', '1,13.4')]
+    [NamedTestCase('XE5', '4,15.1')]
+    [NamedTestCase('10.4', '12,19.2')]
+    [NamedTestCase('11', '13,19.5')]
+    [NamedTestCase('12', '14,20.3')]
     procedure SetProjectVersion_WritesExpectedValue(const compilerOrdinal : integer; const expected : string);
 
     [Test]

@@ -88,16 +88,16 @@ type
     //TGitUtils.NormalizeCommitId - published packages routinely carry a commit id that
     //still has its VCS keyword decoration attached.
     [Test]
-    [TestCase('IdPrefix',        'Id:0fe5fa486aae1f4f99b9ea39d29a1915a568d822,0fe5fa486aae1f4f99b9ea39d29a1915a568d822')]
-    [TestCase('IdPrefixSpaced',  'Id: 0fe5fa486aae,0fe5fa486aae')]
-    [TestCase('LowerCasePrefix', 'id:0fe5fa486aae,0fe5fa486aae')]
-    [TestCase('DollarKeyword',   '$Id: 0fe5fa486aae $,0fe5fa486aae')]
-    [TestCase('AlreadyClean',    '0fe5fa486aae,0fe5fa486aae')]
-    [TestCase('Surrounding',     '  0fe5fa486aae  ,0fe5fa486aae')]
+    [NamedTestCase('IdPrefix',        'Id:0fe5fa486aae1f4f99b9ea39d29a1915a568d822,0fe5fa486aae1f4f99b9ea39d29a1915a568d822')]
+    [NamedTestCase('IdPrefixSpaced',  'Id: 0fe5fa486aae,0fe5fa486aae')]
+    [NamedTestCase('LowerCasePrefix', 'id:0fe5fa486aae,0fe5fa486aae')]
+    [NamedTestCase('DollarKeyword',   '$Id: 0fe5fa486aae $,0fe5fa486aae')]
+    [NamedTestCase('AlreadyClean',    '0fe5fa486aae,0fe5fa486aae')]
+    [NamedTestCase('Surrounding',     '  0fe5fa486aae  ,0fe5fa486aae')]
     //'Id' only counts as the keyword when a colon follows it
-    [TestCase('NotAKeyword',     'Identity,Identity')]
+    [NamedTestCase('NotAKeyword',     'Identity,Identity')]
     //the unreplaced placeholder is meaningful to pack - leave it alone
-    [TestCase('HashPlaceholder', '#HASH#,#HASH#')]
+    [NamedTestCase('HashPlaceholder', '#HASH#,#HASH#')]
     procedure NormalizeCommitId(const input, expected : string);
 
     [Test]

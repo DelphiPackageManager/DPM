@@ -32,12 +32,12 @@ type
   TDesignEntrySpecTests = class
   published
     [Test]
-    [TestCase('dproj is built',      'packages/MyDesign.dproj,False')]
-    [TestCase('dpk is built',        'packages/MyDesign.dpk,False')]
-    [TestCase('bpl is prebuilt',     'bpl/Win32/MyDesign370.bpl,True')]
-    [TestCase('bpl case insensitive','bpl/Win32/MyDesign370.BPL,True')]
-    [TestCase('backslashes',         'bpl\Win32\MyDesign370.bpl,True')]
-    [TestCase('no extension',        'MyDesign,False')]
+    [NamedTestCase('dproj is built',      'packages/MyDesign.dproj,False')]
+    [NamedTestCase('dpk is built',        'packages/MyDesign.dpk,False')]
+    [NamedTestCase('bpl is prebuilt',     'bpl/Win32/MyDesign370.bpl,True')]
+    [NamedTestCase('bpl case insensitive','bpl/Win32/MyDesign370.BPL,True')]
+    [NamedTestCase('backslashes',         'bpl\Win32\MyDesign370.bpl,True')]
+    [NamedTestCase('no extension',        'MyDesign,False')]
     procedure IsPrebuilt_Reflects_Project_Extension(const projectPath : string; const expected : boolean);
 
     [Test]

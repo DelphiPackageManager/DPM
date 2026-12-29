@@ -32,23 +32,23 @@ type
   TSpecDiscoveryTests = class
   published
     // stem stripping - recognised suffixes collapse to a shared stem
-    [TestCase('RT suffix',            'dmvcframeworkRT.dproj,dmvcframework')]
-    [TestCase('DT suffix',            'dmvcframeworkDT.dproj,dmvcframework')]
-    [TestCase('R suffix',             'FooR.dproj,Foo')]
-    [TestCase('D suffix',             'FooD.dproj,Foo')]
-    [TestCase('Runtime word',         'BarRuntime.dproj,Bar')]
-    [TestCase('DesignTime word',      'BarDesignTime.dproj,Bar')]
-    [TestCase('Design word',          'BazDesign.dproj,Baz')]
-    [TestCase('Design dot separator', 'Spring.Design.dproj,Spring')]
-    [TestCase('DT underscore sep',    'MyLib_DT.dproj,MyLib')]
+    [NamedTestCase('RT suffix',            'dmvcframeworkRT.dproj,dmvcframework')]
+    [NamedTestCase('DT suffix',            'dmvcframeworkDT.dproj,dmvcframework')]
+    [NamedTestCase('R suffix',             'FooR.dproj,Foo')]
+    [NamedTestCase('D suffix',             'FooD.dproj,Foo')]
+    [NamedTestCase('Runtime word',         'BarRuntime.dproj,Bar')]
+    [NamedTestCase('DesignTime word',      'BarDesignTime.dproj,Bar')]
+    [NamedTestCase('Design word',          'BazDesign.dproj,Baz')]
+    [NamedTestCase('Design dot separator', 'Spring.Design.dproj,Spring')]
+    [NamedTestCase('DT underscore sep',    'MyLib_DT.dproj,MyLib')]
     procedure Stem_Strips_Known_Suffixes(const leaf : string; const expected : string);
 
     // guards - all-caps acronyms, digit forms and plain words must be left intact
-    [TestCase('acronym CERT',         'MyLibCERT.dproj,MyLibCERT')]
-    [TestCase('digit 4D',             'Spring4D.dproj,Spring4D')]
-    [TestCase('plain word',           'VSoft.CancellationToken.dproj,VSoft.CancellationToken')]
-    [TestCase('acronym HTTP',         'MyHTTP.dproj,MyHTTP')]
-    [TestCase('lowercase rt',         'Report.dproj,Report')]
+    [NamedTestCase('acronym CERT',         'MyLibCERT.dproj,MyLibCERT')]
+    [NamedTestCase('digit 4D',             'Spring4D.dproj,Spring4D')]
+    [NamedTestCase('plain word',           'VSoft.CancellationToken.dproj,VSoft.CancellationToken')]
+    [NamedTestCase('acronym HTTP',         'MyHTTP.dproj,MyHTTP')]
+    [NamedTestCase('lowercase rt',         'Report.dproj,Report')]
     procedure Stem_Leaves_NonConventional_Names(const leaf : string; const expected : string);
 
     procedure Grouping_RT_DT_Pair_Into_One_Package;
@@ -73,12 +73,12 @@ type
 
     // bare package-name stripping (used when emitting dependency ids) - must NOT
     // mistake a trailing '.Word' for a file extension.
-    [TestCase('RT suffix',        'dmvcframeworkRT,dmvcframework')]
-    [TestCase('R suffix',         'SomethingR,Something')]
-    [TestCase('Design word',      'SomethingDesign,Something')]
-    [TestCase('dotted base kept', 'Spring.Base,Spring.Base')]
-    [TestCase('dotted + Design',  'Spring.BaseDesign,Spring.Base')]
-    [TestCase('plain dotted',     'VSoft.CancellationToken,VSoft.CancellationToken')]
+    [NamedTestCase('RT suffix',        'dmvcframeworkRT,dmvcframework')]
+    [NamedTestCase('R suffix',         'SomethingR,Something')]
+    [NamedTestCase('Design word',      'SomethingDesign,Something')]
+    [NamedTestCase('dotted base kept', 'Spring.Base,Spring.Base')]
+    [NamedTestCase('dotted + Design',  'Spring.BaseDesign,Spring.Base')]
+    [NamedTestCase('plain dotted',     'VSoft.CancellationToken,VSoft.CancellationToken')]
     procedure StripSuffix_Handles_Bare_PackageNames(const name : string; const expected : string);
   end;
 

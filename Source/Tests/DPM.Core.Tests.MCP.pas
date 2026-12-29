@@ -89,12 +89,12 @@ type
     ///  to continue. The symptom is a server that shows as connected but lists no tools.
     ///</summary>
     [Test]
-    [TestCase('2025-11-25', '2025-11-25,2025-11-25')]
-    [TestCase('2025-06-18', '2025-06-18,2025-06-18')]
-    [TestCase('2025-03-26', '2025-03-26,2025-03-26')]
-    [TestCase('2024-11-05', '2024-11-05,2024-11-05')]
-    [TestCase('unknown', '1999-01-01,2025-11-25')]
-    [TestCase('modern down the legacy path', '2026-07-28,2025-11-25')]
+    [NamedTestCase('2025-11-25', '2025-11-25,2025-11-25')]
+    [NamedTestCase('2025-06-18', '2025-06-18,2025-06-18')]
+    [NamedTestCase('2025-03-26', '2025-03-26,2025-03-26')]
+    [NamedTestCase('2024-11-05', '2024-11-05,2024-11-05')]
+    [NamedTestCase('unknown', '1999-01-01,2025-11-25')]
+    [NamedTestCase('modern down the legacy path', '2026-07-28,2025-11-25')]
     procedure Initialize_Never_Negotiates_The_Modern_Version(const requested : string; const expected : string);
 
     [Test]

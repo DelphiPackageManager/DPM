@@ -105,18 +105,18 @@ type
 
     //patches are Cardinals - an exclusive bound at patch 0 used to wrap round to 65535 and let the whole line in.
     [Test]
-    [TestCase('ExclusiveMaxAtZero', '[1.0.0,1.0.0)', '|')]
-    [TestCase('BothExclusiveAtZero', '(1.0.0,1.0.0)', '|')]
-    [TestCase('OpenStartExclusiveAtZero', '(,1.0.0)', '|')]
-    [TestCase('MinAboveTheFloat', '[1.0.70000,]', '|')]
+    [NamedTestCase('ExclusiveMaxAtZero', '[1.0.0,1.0.0)', '|')]
+    [NamedTestCase('BothExclusiveAtZero', '(1.0.0,1.0.0)', '|')]
+    [NamedTestCase('OpenStartExclusiveAtZero', '(,1.0.0)', '|')]
+    [NamedTestCase('MinAboveTheFloat', '[1.0.70000,]', '|')]
     procedure Will_Fail_On_A_Range_With_No_Version(const value : string);
 
     [Test]
     procedure Can_Parse_A_Range_Past_A_Word_Patch;
 
     [Test]
-    [TestCase('OpenEndBelowTheTop', '[1.0.65534,)', '|')]
-    [TestCase('OpenStartOneVersion', '(,1.0.1]', '|')]
+    [NamedTestCase('OpenEndBelowTheTop', '[1.0.65534,)', '|')]
+    [NamedTestCase('OpenStartOneVersion', '(,1.0.1]', '|')]
     procedure Can_Parse_A_Range_With_One_Version(const value : string);
 
     [Test]

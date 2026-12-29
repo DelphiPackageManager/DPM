@@ -22,16 +22,16 @@ type
     procedure Generate_ExcludesManifestAndSignaturesFolder;
 
     [Test]
-    [TestCase('AbsolutePath',  '/etc/passwd')]
-    [TestCase('DriveLetter',   'C:foo')]
-    [TestCase('DotDot',        '../etc')]
-    [TestCase('BackSlash',     'a\b\c')]
-    [TestCase('ReservedDevice','CON.pas')]
-    [TestCase('TrailingDot',   'Foo.pas.')]
-    [TestCase('LeadingSpace',  ' Foo.pas')]
-    [TestCase('TrailingSpace', 'Foo.pas ')]
-    [TestCase('AdsColon',      'Foo:stream')]
-    [TestCase('ControlChar',   'Foo'#9'.pas')]
+    [NamedTestCase('AbsolutePath',  '/etc/passwd')]
+    [NamedTestCase('DriveLetter',   'C:foo')]
+    [NamedTestCase('DotDot',        '../etc')]
+    [NamedTestCase('BackSlash',     'a\b\c')]
+    [NamedTestCase('ReservedDevice','CON.pas')]
+    [NamedTestCase('TrailingDot',   'Foo.pas.')]
+    [NamedTestCase('LeadingSpace',  ' Foo.pas')]
+    [NamedTestCase('TrailingSpace', 'Foo.pas ')]
+    [NamedTestCase('AdsColon',      'Foo:stream')]
+    [NamedTestCase('ControlChar',   'Foo'#9'.pas')]
     procedure ValidatePath_RejectsM8Violations(const path : string);
 
     [Test]
@@ -64,12 +64,12 @@ type
     [Test]
     procedure Parse_AcceptsEmptyFilesArray;
     [Test]
-    [TestCase('NewerPackageFormat', '2,1')]
-    [TestCase('NewerManifestSchema', '1,2')]
+    [NamedTestCase('NewerPackageFormat', '2,1')]
+    [NamedTestCase('NewerManifestSchema', '1,2')]
     procedure Parse_RejectsNewerFormat(const packageFormat : integer; const schemaVersion : integer);
     [Test]
-    [TestCase('PackageFormatZero', '0,1')]
-    [TestCase('ManifestSchemaZero', '1,0')]
+    [NamedTestCase('PackageFormatZero', '0,1')]
+    [NamedTestCase('ManifestSchemaZero', '1,0')]
     procedure Parse_RejectsFormatBelowOne(const packageFormat : integer; const schemaVersion : integer);
 
     [Test]

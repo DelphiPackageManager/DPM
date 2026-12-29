@@ -11,10 +11,10 @@ type
   public
     //StripLibSuffix - removes only a trailing run of digits.
     [Test]
-    [TestCase('numeric suffix stripped', 'FooPkg290,FooPkg')]
-    [TestCase('no suffix unchanged',     'FooPkg,FooPkg')]
-    [TestCase('embedded digits kept',    'Foo123Bar,Foo123Bar')]
-    [TestCase('dotted name',             'VSoft.Foo290,VSoft.Foo')]
+    [NamedTestCase('numeric suffix stripped', 'FooPkg290,FooPkg')]
+    [NamedTestCase('no suffix unchanged',     'FooPkg,FooPkg')]
+    [NamedTestCase('embedded digits kept',    'Foo123Bar,Foo123Bar')]
+    [NamedTestCase('dotted name',             'VSoft.Foo290,VSoft.Foo')]
     procedure StripLibSuffix_Strips_Trailing_Digits(const input : string; const expected : string);
 
     [Test]

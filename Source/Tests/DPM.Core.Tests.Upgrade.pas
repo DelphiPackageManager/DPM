@@ -39,43 +39,43 @@ type
   TUpgradeAssetRulesTests = class
   public
     [Test]
-    [TestCase('release', 'DPMSetup-0.9.326-beta.exe,true')]
-    [TestCase('build metadata', 'DPMSetup-1.0.0+build.7.exe,true')]
-    [TestCase('case', 'dpmsetup-1.0.0.EXE,true')]
-    [TestCase('backslash', 'DPMSetup-1.0\..\..\evil.exe,false')]
-    [TestCase('slash', 'DPMSetup-1.0/../evil.exe,false')]
-    [TestCase('drive', 'DPMSetup-C:evil.exe,false')]
-    [TestCase('space', 'DPMSetup-1.0 (x64).exe,false')]
-    [TestCase('no version', 'DPMSetup-.exe,false')]
-    [TestCase('stream', 'DPMSetup-1.0.exe:evil.exe,false')]
-    [TestCase('other extension', 'DPMSetup-1.0.0.bat,false')]
-    [TestCase('other prefix', 'Setup-1.0.0.exe,false')]
+    [NamedTestCase('release', 'DPMSetup-0.9.326-beta.exe,true')]
+    [NamedTestCase('build metadata', 'DPMSetup-1.0.0+build.7.exe,true')]
+    [NamedTestCase('case', 'dpmsetup-1.0.0.EXE,true')]
+    [NamedTestCase('backslash', 'DPMSetup-1.0\..\..\evil.exe,false')]
+    [NamedTestCase('slash', 'DPMSetup-1.0/../evil.exe,false')]
+    [NamedTestCase('drive', 'DPMSetup-C:evil.exe,false')]
+    [NamedTestCase('space', 'DPMSetup-1.0 (x64).exe,false')]
+    [NamedTestCase('no version', 'DPMSetup-.exe,false')]
+    [NamedTestCase('stream', 'DPMSetup-1.0.exe:evil.exe,false')]
+    [NamedTestCase('other extension', 'DPMSetup-1.0.0.bat,false')]
+    [NamedTestCase('other prefix', 'Setup-1.0.0.exe,false')]
     procedure IsInstallerName(const assetName : string; const expected : boolean);
 
     [Test]
-    [TestCase('github', 'https://github.com/DelphiPackageManager/DPM/releases/download/v0.9.326-beta/DPMSetup-0.9.326-beta.exe,true')]
-    [TestCase('objects', 'https://objects.githubusercontent.com/github-production-release-asset-2e65be/123,true')]
-    [TestCase('release-assets', 'https://release-assets.githubusercontent.com/github-production-release-asset/123,true')]
-    [TestCase('case', 'HTTPS://GitHub.com/DelphiPackageManager/DPM/releases/download/v1/DPMSetup-1.exe,true')]
-    [TestCase('http', 'http://github.com/DelphiPackageManager/DPM/releases/download/v1/DPMSetup-1.exe,false')]
+    [NamedTestCase('github', 'https://github.com/DelphiPackageManager/DPM/releases/download/v0.9.326-beta/DPMSetup-0.9.326-beta.exe,true')]
+    [NamedTestCase('objects', 'https://objects.githubusercontent.com/github-production-release-asset-2e65be/123,true')]
+    [NamedTestCase('release-assets', 'https://release-assets.githubusercontent.com/github-production-release-asset/123,true')]
+    [NamedTestCase('case', 'HTTPS://GitHub.com/DelphiPackageManager/DPM/releases/download/v1/DPMSetup-1.exe,true')]
+    [NamedTestCase('http', 'http://github.com/DelphiPackageManager/DPM/releases/download/v1/DPMSetup-1.exe,false')]
     //on its own, the port check would refuse plain http on 80.
-    [TestCase('http on 443', 'http://github.com:443/DelphiPackageManager/DPM/releases/download/v1/DPMSetup-1.exe,false')]
-    [TestCase('lookalike host', 'https://github.com.evil.test/DPMSetup-1.exe,false')]
-    [TestCase('github in the path', 'https://evil.test/github.com/DPMSetup-1.exe,false')]
-    [TestCase('github as user info', 'https://github.com@evil.test/DPMSetup-1.exe,false')]
-    [TestCase('credentials', 'https://user:pw@github.com/DPMSetup-1.exe,false')]
-    [TestCase('port', 'https://github.com:8443/DPMSetup-1.exe,false')]
-    [TestCase('file url', 'file:///c:/temp/DPMSetup-1.exe,false')]
-    [TestCase('local path', 'c:\temp\DPMSetup-1.exe,false')]
+    [NamedTestCase('http on 443', 'http://github.com:443/DelphiPackageManager/DPM/releases/download/v1/DPMSetup-1.exe,false')]
+    [NamedTestCase('lookalike host', 'https://github.com.evil.test/DPMSetup-1.exe,false')]
+    [NamedTestCase('github in the path', 'https://evil.test/github.com/DPMSetup-1.exe,false')]
+    [NamedTestCase('github as user info', 'https://github.com@evil.test/DPMSetup-1.exe,false')]
+    [NamedTestCase('credentials', 'https://user:pw@github.com/DPMSetup-1.exe,false')]
+    [NamedTestCase('port', 'https://github.com:8443/DPMSetup-1.exe,false')]
+    [NamedTestCase('file url', 'file:///c:/temp/DPMSetup-1.exe,false')]
+    [NamedTestCase('local path', 'c:\temp\DPMSetup-1.exe,false')]
     procedure TryParseDownloadUrl(const url : string; const expected : boolean);
     [Test] procedure TryParseDownloadUrl_Empty;
 
     [Test] procedure TryParseDigest_Sha256_IsLowercaseHex;
     [Test]
-    [TestCase('other algorithm', 'sha512:1f819ea6413a3a8548091cd2613b2d1d769ed63923081ad4ae1b670fa6e5aaf4')]
-    [TestCase('short', 'sha256:1f819ea6')]
-    [TestCase('not hex', 'sha256:zz819ea6413a3a8548091cd2613b2d1d769ed63923081ad4ae1b670fa6e5aaf4')]
-    [TestCase('bare hex', '1f819ea6413a3a8548091cd2613b2d1d769ed63923081ad4ae1b670fa6e5aaf4')]
+    [NamedTestCase('other algorithm', 'sha512:1f819ea6413a3a8548091cd2613b2d1d769ed63923081ad4ae1b670fa6e5aaf4')]
+    [NamedTestCase('short', 'sha256:1f819ea6')]
+    [NamedTestCase('not hex', 'sha256:zz819ea6413a3a8548091cd2613b2d1d769ed63923081ad4ae1b670fa6e5aaf4')]
+    [NamedTestCase('bare hex', '1f819ea6413a3a8548091cd2613b2d1d769ed63923081ad4ae1b670fa6e5aaf4')]
     procedure TryParseDigest_Rejects(const digest : string);
   end;
 
@@ -92,9 +92,9 @@ type
     [Test] procedure TryGet_Misses_WhenExpired;
     // the ttl is an hour - HoursBetween truncating made it nearly two.
     [Test]
-    [TestCase('59 minutes', '59,true')]
-    [TestCase('61 minutes', '61,false')]
-    [TestCase('119 minutes', '119,false')]
+    [NamedTestCase('59 minutes', '59,true')]
+    [NamedTestCase('61 minutes', '61,false')]
+    [NamedTestCase('119 minutes', '119,false')]
     procedure TryGet_HonoursTheTtlToTheMinute(const ageMinutes : integer; const expectHit : boolean);
     [Test] procedure TryGet_Misses_WhenFileCorrupt;
     [Test] procedure TryGet_Misses_WhenCachedUrlIsNotOnGithub;

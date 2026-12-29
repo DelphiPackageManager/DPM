@@ -25,17 +25,17 @@ type
 
     //an entry's platforms narrow it - one DPM can't read is refused, not dropped (no platforms means all of them).
     [Test]
-    [TestCase('Build', 'build')]
-    [TestCase('Design', 'design')]
-    [TestCase('CopyLocal', 'copyLocal')]
-    [TestCase('PackageDefinition', 'package definitions')]
+    [NamedTestCase('Build', 'build')]
+    [NamedTestCase('Design', 'design')]
+    [NamedTestCase('CopyLocal', 'copyLocal')]
+    [NamedTestCase('PackageDefinition', 'package definitions')]
     procedure Entry_With_An_Unknown_Platform_Is_Refused(const entryKind : string);
 
     //the spellings of copyToLib a source entry accepts all mean what they say.
     [Test]
-    [TestCase('Canonical', 'copyToLib')]
-    [TestCase('LowerT', 'copytoLib')]
-    [TestCase('AllLower', 'copytolib')]
+    [NamedTestCase('Canonical', 'copyToLib')]
+    [NamedTestCase('LowerT', 'copytoLib')]
+    [NamedTestCase('AllLower', 'copytolib')]
     procedure Source_Entry_Reads_CopyToLib(const key : string);
 
     //a value of the wrong shape is reported naming the key - not a bare 'Value is not a sequence'.

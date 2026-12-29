@@ -14,9 +14,9 @@ type
     [Test]
     procedure An_Object_Is_Read;
     [Test]
-    [TestCase('Array', '[1, 2]', '|')]
-    [TestCase('String', '"text"', '|')]
-    [TestCase('NotJson', 'not json', '|')]
+    [NamedTestCase('Array', '[1, 2]', '|')]
+    [NamedTestCase('String', '"text"', '|')]
+    [NamedTestCase('NotJson', 'not json', '|')]
     procedure Anything_Else_Is_Refused(const text : string);
     [Test]
     procedure ParseObject_Raises_For_An_Array;

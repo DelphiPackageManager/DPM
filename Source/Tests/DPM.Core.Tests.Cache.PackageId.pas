@@ -15,12 +15,12 @@ type
   TPackageIdTests = class
   public
     [Test]
-    [TestCase('Parent', '..\..\Evil.Package')]
-    [TestCase('Nested', 'VSoft.Foo\..\..\..\Windows')]
-    [TestCase('ForwardSlash', 'VSoft.Foo/../../Evil')]
-    [TestCase('Rooted', '\Windows\Evil')]
-    [TestCase('Drive', 'c:\Windows')]
-    [TestCase('DotDot', '..')]
+    [NamedTestCase('Parent', '..\..\Evil.Package')]
+    [NamedTestCase('Nested', 'VSoft.Foo\..\..\..\Windows')]
+    [NamedTestCase('ForwardSlash', 'VSoft.Foo/../../Evil')]
+    [NamedTestCase('Rooted', '\Windows\Evil')]
+    [NamedTestCase('Drive', 'c:\Windows')]
+    [NamedTestCase('DotDot', '..')]
     procedure Cache_Refuses_An_Invalid_Id(const id : string);
     [Test]
     procedure Cache_Refuses_An_Empty_Id;

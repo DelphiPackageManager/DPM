@@ -28,39 +28,39 @@ type
     [Test] procedure TimestampDigest_AllowsSHA256_Only;
 
     // SignatureAlgorithmAllowed by OID
-    [Test] [TestCase('RSA-SHA256', '1.2.840.113549.1.1.11')]
-    [TestCase('RSA-SHA384', '1.2.840.113549.1.1.12')]
-    [TestCase('RSA-SHA512', '1.2.840.113549.1.1.13')]
-    [TestCase('ECDSA-SHA256', '1.2.840.10045.4.3.2')]
-    [TestCase('ECDSA-SHA384', '1.2.840.10045.4.3.3')]
-    [TestCase('ECDSA-SHA512', '1.2.840.10045.4.3.4')]
-    [TestCase('Bare-RSA', '1.2.840.113549.1.1.1')]
-    [TestCase('Bare-ecPublicKey', '1.2.840.10045.2.1')]
+    [Test] [NamedTestCase('RSA-SHA256', '1.2.840.113549.1.1.11')]
+    [NamedTestCase('RSA-SHA384', '1.2.840.113549.1.1.12')]
+    [NamedTestCase('RSA-SHA512', '1.2.840.113549.1.1.13')]
+    [NamedTestCase('ECDSA-SHA256', '1.2.840.10045.4.3.2')]
+    [NamedTestCase('ECDSA-SHA384', '1.2.840.10045.4.3.3')]
+    [NamedTestCase('ECDSA-SHA512', '1.2.840.10045.4.3.4')]
+    [NamedTestCase('Bare-RSA', '1.2.840.113549.1.1.1')]
+    [NamedTestCase('Bare-ecPublicKey', '1.2.840.10045.2.1')]
     procedure SignatureAlg_Accepts(const oid : string);
 
-    [Test] [TestCase('RSA-SHA1',  '1.2.840.113549.1.1.5')]
-    [TestCase('RSA-MD5',          '1.2.840.113549.1.1.4')]
-    [TestCase('DSA-SHA1',         '1.2.840.10040.4.3')]
-    [TestCase('Empty',            ' ')]
-    [TestCase('Garbage',          'not.an.oid')]
+    [Test] [NamedTestCase('RSA-SHA1',  '1.2.840.113549.1.1.5')]
+    [NamedTestCase('RSA-MD5',          '1.2.840.113549.1.1.4')]
+    [NamedTestCase('DSA-SHA1',         '1.2.840.10040.4.3')]
+    [NamedTestCase('Empty',            ' ')]
+    [NamedTestCase('Garbage',          'not.an.oid')]
     procedure SignatureAlg_Rejects(const oid : string);
 
     // MinRsaKeyBits is 2048 in Phase 1
     [Test] procedure MinRsaKeyBits_Is2048;
 
     // ParseHashName edge cases
-    [Test] [TestCase('Lowercase',    'sha256')]
-    [TestCase('Mixed',               'Sha-384')]
-    [TestCase('Hyphen',              'SHA-512')]
-    [TestCase('TrailingSpace',       'SHA256 ')]
-    [TestCase('LeadingSpace',        ' SHA256')]
+    [Test] [NamedTestCase('Lowercase',    'sha256')]
+    [NamedTestCase('Mixed',               'Sha-384')]
+    [NamedTestCase('Hyphen',              'SHA-512')]
+    [NamedTestCase('TrailingSpace',       'SHA256 ')]
+    [NamedTestCase('LeadingSpace',        ' SHA256')]
     procedure ParseHashName_AcceptsValidForms(const input : string);
 
-    [Test] [TestCase('SHA1',  'SHA1')]
-    [TestCase('MD5',          'MD5')]
-    [TestCase('Empty',        ' ')]
-    [TestCase('Garbage',      'xxx')]
-    [TestCase('SHA-1Hyphen',  'SHA-1')]
+    [Test] [NamedTestCase('SHA1',  'SHA1')]
+    [NamedTestCase('MD5',          'MD5')]
+    [NamedTestCase('Empty',        ' ')]
+    [NamedTestCase('Garbage',      'xxx')]
+    [NamedTestCase('SHA-1Hyphen',  'SHA-1')]
     procedure ParseHashName_RejectsBadForms(const input : string);
 
     // HashAlgorithmName / HashOid / HashOutputSize / HashBCryptAlgorithm

@@ -19,7 +19,7 @@ type
     //same thing failed randomly at runtime with a regex error
     //makes no sense.
     [Test]
-    [TestCase('Spring4D.Core', 'Spring4D.Core-12.0-Win32-2.0.1')]
+    [NamedTestCase('Spring4D.Core', 'Spring4D.Core-12.0-Win32-2.0.1')]
     procedure TestCreateFromString(const filename : string);
   end;
 

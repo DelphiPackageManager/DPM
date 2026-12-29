@@ -293,23 +293,23 @@ type
   TSBOMContactTests = class
   public
     [Test]
-    [TestCase('plain', 'sbom@acme.example,true')]
-    [TestCase('subdomain', 'a.b@mail.acme.example,true')]
-    [TestCase('company name', 'Acme Pty Ltd,false')]
-    [TestCase('no at', 'acme.example,false')]
-    [TestCase('nothing before at', '@acme.example,false')]
-    [TestCase('two ats', 'a@b@acme.example,false')]
-    [TestCase('no dot in domain', 'sbom@localhost,false')]
-    [TestCase('trailing dot', 'sbom@acme.,false')]
-    [TestCase('space', 'sbom team@acme.example,false')]
-    [TestCase('url with userinfo', 'https://user@acme.example,false')]
+    [NamedTestCase('plain', 'sbom@acme.example,true')]
+    [NamedTestCase('subdomain', 'a.b@mail.acme.example,true')]
+    [NamedTestCase('company name', 'Acme Pty Ltd,false')]
+    [NamedTestCase('no at', 'acme.example,false')]
+    [NamedTestCase('nothing before at', '@acme.example,false')]
+    [NamedTestCase('two ats', 'a@b@acme.example,false')]
+    [NamedTestCase('no dot in domain', 'sbom@localhost,false')]
+    [NamedTestCase('trailing dot', 'sbom@acme.,false')]
+    [NamedTestCase('space', 'sbom team@acme.example,false')]
+    [NamedTestCase('url with userinfo', 'https://user@acme.example,false')]
     procedure IsEmailAddress(const value : string; const expected : boolean);
     [Test]
-    [TestCase('https', 'https://acme.example,true')]
-    [TestCase('http upper case', 'HTTP://acme.example,true')]
-    [TestCase('scheme only', 'https://,false')]
-    [TestCase('ftp', 'ftp://acme.example,false')]
-    [TestCase('bare host', 'acme.example,false')]
+    [NamedTestCase('https', 'https://acme.example,true')]
+    [NamedTestCase('http upper case', 'HTTP://acme.example,true')]
+    [NamedTestCase('scheme only', 'https://,false')]
+    [NamedTestCase('ftp', 'ftp://acme.example,false')]
+    [NamedTestCase('bare host', 'acme.example,false')]
     procedure IsHttpUrl(const value : string; const expected : boolean);
   end;
 
