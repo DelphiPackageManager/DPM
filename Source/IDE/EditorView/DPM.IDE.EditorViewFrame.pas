@@ -182,6 +182,9 @@ type
     FImplicitPackages : IList<IPackageSearchResultItem>;
     // packages found by searching
     FAvailablePackages : IList<IPackageSearchResultItem>;
+    //the ids of all the packages the search found, also those that are installed and so not in FAvailablePackages.
+    //nil until it has an answer.
+    FFoundIds : ISet<string>;
 
     FCurrentPackage : IPackageSearchResultItem;
 
@@ -687,20 +690,12 @@ begin
   installed := TCollections.CreateList<IPackageSearchResultItem>(FAllInstalledPackages.Where(
     function(const pkg : IPackageSearchResultItem) : boolean
     begin
-      result := not pkg.IsTransitive;
-      if result and (searchTxt <> '') then
-      begin
-        result := TStringUtils.Contains(pkg.Id, searchTxt, true);
-      end;
+      result := (not pkg.IsTransitive) and InstalledPackageMatches(pkg.Id, searchTxt, FFoundIds);
     end));
   implicit := TCollections.CreateList<IPackageSearchResultItem>(FAllInstalledPackages.Where(
     function(const pkg : IPackageSearchResultItem) : boolean
     begin
-      result := pkg.IsTransitive;
-      if result and (searchTxt <> '') then
-      begin
-        result := TStringUtils.Contains(pkg.Id, searchTxt, true);
-      end;
+      result := pkg.IsTransitive and InstalledPackageMatches(pkg.Id, searchTxt, FFoundIds);
     end));
   FInstalledPackages := installed;
   FImplicitPackages := implicit;
@@ -745,6 +740,7 @@ begin
   FLock.Acquire;
   try
     FAvailablePackages.Clear;
+    FFoundIds := nil;
     if refreshInstalled then
     begin
       FAllInstalledPackages.Clear;
@@ -864,6 +860,7 @@ begin
       packageRef : IPackageReference;
       toRemove : IList<IPackageSearchResultItem>;
       available : IList<IPackageSearchResultItem>;
+      foundIds : ISet<string>;
     begin
       if (not lifetime.Alive) or (generation <> FLoadGeneration) then
         exit;
@@ -875,9 +872,11 @@ begin
       if available = nil then
         available := TCollections.CreateList<IPackageSearchResultItem>;
       toRemove := TCollections.CreateList<IPackageSearchResultItem>;
+      foundIds := CreatePackageIdSet;
       // some of the available packages may already be installed, so we need to check for that.
       for item in available do
       begin
+        foundIds.Add(item.Id);
         packageRef := FindPackageRef(FPackageReferences, item.Id, false);
         if packageRef <> nil then
           toRemove.Add(item);
@@ -888,6 +887,10 @@ begin
       FLock.Acquire;
       try
         FAvailablePackages := available;
+        //the installed ones it found move to the lists of installed packages. When those are still loading they
+        //are filtered again once they are there.
+        FFoundIds := foundIds;
+        filterProc(searchTxt);
         CalculateIndexes;
         FScrollList.Invalidate;
       finally

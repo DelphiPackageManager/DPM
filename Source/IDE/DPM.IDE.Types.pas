@@ -31,6 +31,7 @@ interface
 uses
   WinApi.Windows,
   Vcl.Graphics,
+  Spring.Collections,
   DPM.Core.Constants,
   DPM.Core.Types;
 
@@ -121,7 +122,23 @@ function IsDarkBackground(const backgroundColor : TColor) : boolean;
 ///</summary>
 function GetLinkColor(const backgroundColor : TColor) : TColor;
 
+///<summary>
+///  An empty set of package ids, which ignores case.
+///</summary>
+function CreatePackageIdSet : ISet<string>;
+
+///<summary>
+///  Whether the package list shows an installed package while searchText is searched for : when its id contains the
+///  text, or when the search found it - a server also looks at the description, tags and readme.
+///  foundIds is nil until the search has an answer.
+///</summary>
+function InstalledPackageMatches(const packageId : string; const searchText : string; const foundIds : ISet<string>) : boolean;
+
 implementation
+
+uses
+  System.Generics.Defaults,
+  DPM.Core.Utils.Strings;
 
 function IsDarkBackground(const backgroundColor : TColor) : boolean;
 var
@@ -139,6 +156,18 @@ begin
     result := cDPMLinkColorDark
   else
     result := cDPMLinkColorLight;
+end;
+
+function CreatePackageIdSet : ISet<string>;
+begin
+  result := TCollections.CreateSet<string>(TIStringComparer.Ordinal);
+end;
+
+function InstalledPackageMatches(const packageId : string; const searchText : string; const foundIds : ISet<string>) : boolean;
+begin
+  result := (searchText = '') or TStringUtils.Contains(packageId, searchText, true);
+  if (not result) and (foundIds <> nil) then
+    result := foundIds.Contains(packageId);
 end;
 
 { TViewLifetime }

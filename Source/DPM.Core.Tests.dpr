@@ -255,6 +255,7 @@ uses
   DPM.IDE.Types in 'IDE\DPM.IDE.Types.pas',
   DPM.IDE.Options in 'IDE\Options\DPM.IDE.Options.pas',
   DPM.Core.Tests.IDE.Options in 'Tests\DPM.Core.Tests.IDE.Options.pas',
+  DPM.Core.Tests.IDE.Types in 'Tests\DPM.Core.Tests.IDE.Types.pas',
   DPM.Core.Tests.Cache.PackageId in 'Tests\DPM.Core.Tests.Cache.PackageId.pas',
   DPM.Core.Tests.Utils.DateTime in 'Tests\DPM.Core.Tests.Utils.DateTime.pas',
   DPM.Core.Tests.Utils.Strings in 'Tests\DPM.Core.Tests.Utils.Strings.pas',
