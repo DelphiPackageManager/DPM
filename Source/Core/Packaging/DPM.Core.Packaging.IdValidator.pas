@@ -11,13 +11,9 @@ uses
 
 type
   TPackageIdValidator = class
-  private
-    class var
-      FRegex : TRegEx;
   public
     class procedure ValidatePackageId(const Id : string);
     class function IsValidPackageId(const Id : string) : boolean;
-    class constructor Create;
   end;
 
 implementation
@@ -25,20 +21,19 @@ implementation
 uses
   System.SysUtils;
 
-{ TPackageIdValidator }
+const
+  //prefix must start with A-Z and must be at least 3 chars.
+  cPackageIdPattern = '^[A-Z](?:\w+){2,}(?:\.\w+)+$';
 
-class constructor TPackageIdValidator.Create;
-begin
-  //prefx must start with A-Z and must be at least 3 chars.
-  FRegex := TRegex.Create('^[A-Z](?:\w+){2,}(?:\.\w+)+$', [roIgnoreCase]);
-end;
+{ TPackageIdValidator }
 
 class function TPackageIdValidator.IsValidPackageId(const Id : string) : boolean;
 begin
   if Id = '' then
     result := false
   else
-    result := FRegex.IsMatch(Id);
+    //a TRegEx keeps the text it is matching, so one can't be shared - specs are read on several threads at once.
+    result := TRegEx.IsMatch(Id, cPackageIdPattern, [roIgnoreCase]);
 end;
 
 class procedure TPackageIdValidator.ValidatePackageId(const Id : string);

@@ -34,6 +34,8 @@ type
     procedure Another_Threads_Errors_Are_Not_Counted;
     [Test]
     procedure Another_Threads_Scope_Does_Not_Reset_This_One;
+    [Test]
+    procedure Threads_Logging_At_Once_Lose_Nothing;
 
     [Test]
     procedure Guard_Reports_A_Silent_Failure;
@@ -354,6 +356,51 @@ begin
     end);
   loggerIntf.Error(TErrorCode.E0003_InternalError, 'repeated');
   Assert.AreEqual(1, CountLines(logger.Messages, 'error: DPME0003: repeated'), logger.Messages.Text);
+end;
+
+procedure TDiagnosticsTests.Threads_Logging_At_Once_Lose_Nothing;
+const
+  cPasses = 5000;
+var
+  logger : TTestLogger;
+  loggerIntf : ILogger;
+  work : TProc;
+  first : TActionThread;
+  second : TActionThread;
+begin
+  logger := TTestLogger.Create;
+  loggerIntf := logger;
+  work :=
+    procedure
+    var
+      i : integer;
+    begin
+      for i := 1 to cPasses do
+      begin
+        loggerIntf.Debug('message ' + IntToStr(i));
+        loggerIntf.Warning(TWarningCode.W0004_OperationCancelled, 'warning ' + IntToStr(i));
+      end;
+    end;
+  first := TActionThread.Create(work);
+  try
+    second := TActionThread.Create(work);
+    try
+      first.Start;
+      second.Start;
+      first.WaitFor;
+      second.WaitFor;
+      Assert.IsTrue(first.FatalException = nil, 'the first thread raised');
+      Assert.IsTrue(second.FatalException = nil, 'the second thread raised');
+    finally
+      second.Free;
+    end;
+  finally
+    first.Free;
+  end;
+  //a debug message and a warning for each pass, on each thread.
+  Assert.AreEqual<integer>(cPasses * 4, logger.Messages.Count, 'messages');
+  Assert.AreEqual<integer>(cPasses * 2, logger.Diagnostics.Count, 'diagnostics');
+  Assert.AreEqual<integer>(cPasses * 2, logger.WarningCount, 'warnings');
 end;
 
 procedure TDiagnosticsTests.Guard_Reports_A_Silent_Failure;

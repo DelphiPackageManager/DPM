@@ -4,6 +4,7 @@ interface
 
 uses
   System.Classes,
+  System.SyncObjs,
   DPM.Core.Types,
   DPM.Core.Logging,
   DPM.Core.Diagnostics;
@@ -12,11 +13,13 @@ type
   //Captures everything logged so a test can assert that a message was - or, just as often, was
   //not - emitted. Hold the ILogger reference for the life of the assertions; the concrete
   //instance is reference counted like any other TInterfacedObject.
+  //Any thread can log to it. Read Messages and Diagnostics only when the threads that log have finished.
   TTestLogger = class(TBaseLogger)
   private
     FMessages : TStringList;
     FDiagnostics : TStringList;
     FWarningCount : integer;
+    FMessagesLock : TCriticalSection;
   protected
     function IsEnabled(const level : TLogLevel; const important : boolean) : boolean; override;
     procedure WriteMessage(const level : TLogLevel; const text : string; const important : boolean); override;
@@ -52,6 +55,7 @@ const
 constructor TTestLogger.Create;
 begin
   inherited Create;
+  FMessagesLock := TCriticalSection.Create;
   FMessages := TStringList.Create;
   FDiagnostics := TStringList.Create;
 end;
@@ -60,6 +64,7 @@ destructor TTestLogger.Destroy;
 begin
   FMessages.Free;
   FDiagnostics.Free;
+  FMessagesLock.Free;
   inherited;
 end;
 
@@ -78,19 +83,34 @@ begin
   data := text;
   if level in [TLogLevel.Warning, TLogLevel.Error] then
     data := Copy(text, Length(cLevelNames[level]) + 2, MaxInt);
-  FMessages.Add(cLevelNames[level] + ': ' + data);
+  FMessagesLock.Enter;
+  try
+    FMessages.Add(cLevelNames[level] + ': ' + data);
+  finally
+    FMessagesLock.Leave;
+  end;
 end;
 
 procedure TTestLogger.DiagnosticReported(const level : TLogLevel; const code : string; const data : string; const duplicate : boolean);
 begin
-  if level = TLogLevel.Warning then
-    Inc(FWarningCount);
-  FDiagnostics.Add(cLevelNames[level] + ' ' + code);
+  FMessagesLock.Enter;
+  try
+    if level = TLogLevel.Warning then
+      Inc(FWarningCount);
+    FDiagnostics.Add(cLevelNames[level] + ' ' + code);
+  finally
+    FMessagesLock.Leave;
+  end;
 end;
 
 procedure TTestLogger.DoClear;
 begin
-  FMessages.Clear;
+  FMessagesLock.Enter;
+  try
+    FMessages.Clear;
+  finally
+    FMessagesLock.Leave;
+  end;
 end;
 
 function TTestLogger.Messages : TStrings;
