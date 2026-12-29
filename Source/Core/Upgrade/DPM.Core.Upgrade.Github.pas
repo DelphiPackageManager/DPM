@@ -136,6 +136,7 @@ var
   request : IHttpRequest;
   response : IHttpResponse;
   path : string;
+  options : IYAMLParserOptions;
   doc : IYAMLDocument;
 begin
   result := nil;
@@ -172,10 +173,12 @@ begin
     exit;
   end;
 
-  //YAML is a superset of JSON, so the yaml parser handles the response directly
-  //and gives us interfaces we don't have to free.
+  //VSoft.YAML reads json too, and gives us interfaces we don't have to free. It has to be told that this is
+  //json - yaml rejects the surrogate pair escapes (\uD83D\uDE80) that release notes can have.
+  options := TYAML.CreateParserOptions;
+  options.InputFormat := TYAMLInputFormat.yifJSON;
   try
-    doc := TYAML.LoadFromString(response.Response);
+    doc := TYAML.LoadFromString(response.Response, options);
   except
     on e : Exception do
     begin

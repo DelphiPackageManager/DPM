@@ -248,6 +248,7 @@ end;
 
 class function TMCPProtocol.TryParseMessage(const text : string; out message : TMCPMessage) : TMCPParseOutcome;
 var
+  options : IYAMLParserOptions;
   doc : IYAMLDocument;
   root : IYAMLMapping;
   idValue : IYAMLValue;
@@ -264,8 +265,11 @@ begin
   message.ProtocolVersion := '';
   message.IsModern := false;
 
+  //Read as json, not yaml - yaml rejects json's surrogate pair escapes (\uD83D\uDE80), and accepts text that is not json.
+  options := TYAML.CreateParserOptions;
+  options.InputFormat := TYAMLInputFormat.yifJSON;
   try
-    doc := TYAML.LoadFromString(text);
+    doc := TYAML.LoadFromString(text, options);
   except
     //Deliberately broad. A malformed frame must not end the session, and every parse failure
     //means the same thing to the client.

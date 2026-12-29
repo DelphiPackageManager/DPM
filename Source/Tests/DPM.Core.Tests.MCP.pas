@@ -56,6 +56,10 @@ type
     [Test]
     procedure Malformed_Json_Is_A_Parse_Error;
 
+    //json escapes a character outside the BMP as a surrogate pair, which yaml does not allow.
+    [Test]
+    procedure Escaped_Surrogate_Pair_Is_Read;
+
     [Test]
     procedure Top_Level_Array_Is_Rejected_As_A_Batch;
 
@@ -416,8 +420,13 @@ begin
 end;
 
 function ParseOne(const text : string) : IYAMLMapping;
+var
+  options : IYAMLParserOptions;
 begin
-  result := TYAML.LoadFromString(text).AsMapping;
+  //the replies are json, so read them as a client would.
+  options := TYAML.CreateParserOptions;
+  options.InputFormat := TYAMLInputFormat.yifJSON;
+  result := TYAML.LoadFromString(text, options).AsMapping;
 end;
 
 function BytesOf(const values : array of byte) : TBytes;
@@ -621,6 +630,16 @@ var
 begin
   outcome := TMCPProtocol.TryParseMessage('{not valid', message);
   Assert.IsTrue(outcome <> TMCPParseOutcome.poOk);
+end;
+
+procedure TMCPProtocolTests.Escaped_Surrogate_Pair_Is_Read;
+var
+  message : TMCPMessage;
+  outcome : TMCPParseOutcome;
+begin
+  outcome := TMCPProtocol.TryParseMessage('{"jsonrpc":"2.0","id":1,"method":"m","params":{"q":"\uD83D\uDE80"}}', message);
+  Assert.AreEqual(Ord(TMCPParseOutcome.poOk), Ord(outcome));
+  Assert.AreEqual(#$D83D#$DE80, message.Params.S['q'], false);
 end;
 
 procedure TMCPProtocolTests.Top_Level_Array_Is_Rejected_As_A_Batch;

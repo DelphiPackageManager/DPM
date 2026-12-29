@@ -496,7 +496,7 @@ begin
   //carry any comment that sat above this entry through to the output (DSpecCreator round-trips
   //these via expand/collapse). ToYAML previously dropped them.
   if Self.HasComments then
-    mapping.Comments.Assign(Self.Comments);
+    mapping.Comments := Self.Comments.ToStringArray;
   //even though we only use compiler when writing packages, we need all compiler options
   //here for dspec creator.
   if FCompiler <> TCompilerVersion.UnknownVersion then

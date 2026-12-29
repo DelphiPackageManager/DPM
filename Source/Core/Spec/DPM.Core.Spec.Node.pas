@@ -93,14 +93,11 @@ uses
 { TSpecNode }
 
 procedure TSpecNode.LoadComments(const yamlObject: IYAMLValue);
-var
-  collection : IYAMLCollection;
 begin
-  if yamlObject.IsSequence or yamlObject.IsMapping then
+  if (yamlObject.IsSequence or yamlObject.IsMapping) and yamlObject.HasComments then
   begin
-    collection := yamlObject.AsCollection;
-    if collection.HasComments then
-      SetComments(collection.Comments);
+    Comments.Clear;
+    Comments.AddStrings(yamlObject.Comments);
   end;
 end;
 

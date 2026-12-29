@@ -544,7 +544,7 @@ begin
   if targetPlatformsSeq.HasComments then
   begin
     FTargetPlatformsComments := TStringList.Create;
-    FTargetPlatformsComments.Assign(targetPlatformsSeq.Comments);
+    FTargetPlatformsComments.AddStrings(targetPlatformsSeq.Comments);
   end;
 
   result := true;
@@ -595,7 +595,7 @@ begin
   if templatesSeq.HasComments then
   begin
     FTemplatesComments := TStringList.Create;
-    FTemplatesComments.Assign(templatesSeq.Comments);
+    FTemplatesComments.AddStrings(templatesSeq.Comments);
   end;
   if templatesSeq.Count > 0 then
   begin
@@ -622,7 +622,7 @@ begin
   if variablesObj.HasComments then
   begin
     FVariablesComments := TStringList.Create;
-    FVariablesComments.Assign(variablesObj.Comments);
+    FVariablesComments.AddStrings(variablesObj.Comments);
   end;
   if variablesObj.Count > 0 then
   begin
@@ -718,12 +718,13 @@ var
 begin
   root := parent.AsMapping;
 
+  //reading a yaml value's Comments gives a copy, so they are changed by setting the property or with AddComment.
   if Self.HasComments then
-    root.Comments.Assign(Self.Comments)
+    root.Comments := Self.Comments.ToStringArray
   else
     //the writer adds the leading '# ' marker itself - including it here produces '# # ...' and the
     //extra '#' then accumulates on every load/save round-trip.
-    root.Comments.Add('DPM package spec file');
+    root.AddComment('DPM package spec file');
 
   if FMinClientVersion <> '' then
     root.S['min dpm client version'] := FMinClientVersion;
@@ -737,7 +738,7 @@ begin
   begin
     variables := root.O['variables'];
     if FVariablesComments <> nil then
-      variables.Comments.Assign(FVariablesComments);
+      variables.Comments := FVariablesComments.ToStringArray;
     //write the actual variable values - pack never reaches here with variables (it clears them
     //after resolving tokens), so this only affects the DSpecCreator save/preview path.
     for i := 0 to FVariables.Count - 1 do
@@ -748,7 +749,7 @@ begin
 
   //attempting to preserve comments
   if FTargetPlatformsComments <> nil then
-    targetPlatforms.Comments.Assign(FTargetPlatformsComments);
+    targetPlatforms.Comments := FTargetPlatformsComments.ToStringArray;
 
   for i := 0 to FTargetPlatforms.Count -1 do
     FTargetPlatforms[i].ToYAML(targetPlatforms, packageKind);
@@ -756,7 +757,7 @@ begin
   templates := root.A['templates'];
 
   if FTemplatesComments <> nil then
-    templates.Comments.Assign(FTemplatesComments);
+    templates.Comments := FTemplatesComments.ToStringArray;
 
   for i := 0 to FTemplates.Count -1 do
     FTemplates[i].ToYAML(templates, packageKind);
