@@ -89,7 +89,7 @@ procedure TInstallOptionsTests.Single_Id_Becomes_One_Request;
 begin
   FOptions.PackageId := 'VSoft.YAML';
   Assert.IsTrue(FOptions.Validate(FLogger));
-  Assert.AreEqual(1, Length(FOptions.Packages));
+  Assert.AreEqual<integer>(1, Length(FOptions.Packages));
   Assert.AreEqual('VSoft.YAML', FOptions.Packages[0].PackageId, false);
   Assert.IsTrue(FOptions.Packages[0].Version.IsEmpty, 'no version means latest');
   Assert.AreEqual('', FOptions.PackageFile, 'a package id is not a package file');
@@ -108,7 +108,7 @@ procedure TInstallOptionsTests.List_With_Inline_Versions_Parsed;
 begin
   FOptions.PackageId := 'Spring4D.Core@2.0.3-beta.3, Spring4D.Extensions';
   Assert.IsTrue(FOptions.Validate(FLogger));
-  Assert.AreEqual(2, Length(FOptions.Packages));
+  Assert.AreEqual<integer>(2, Length(FOptions.Packages));
   Assert.AreEqual('Spring4D.Core', FOptions.Packages[0].PackageId, false);
   Assert.AreEqual('2.0.3-beta.3', FOptions.Packages[0].Version.ToStringNoMeta);
   Assert.AreEqual('Spring4D.Extensions', FOptions.Packages[1].PackageId, false);
@@ -182,7 +182,7 @@ begin
     FOptions.PackageId := fileName;
     Assert.IsTrue(FOptions.Validate(FLogger));
     Assert.AreEqual(fileName, FOptions.PackageFile, 'an existing file path is a package file');
-    Assert.AreEqual(0, Length(FOptions.Packages), 'a package file is not parsed as a package list');
+    Assert.AreEqual<integer>(0, Length(FOptions.Packages), 'a package file is not parsed as a package list');
   finally
     TFile.Delete(fileName);
   end;
@@ -196,7 +196,7 @@ begin
   Assert.IsTrue(FOptions.Validate(FLogger));
   clone := FOptions.Clone;
   try
-    Assert.AreEqual(2, Length(clone.Packages));
+    Assert.AreEqual<integer>(2, Length(clone.Packages));
     Assert.AreEqual('Spring4D.Extensions', clone.Packages[1].PackageId, false);
   finally
     clone.Free;
@@ -209,7 +209,7 @@ begin
   FOptions.AddPackage('Spring4D.Extensions', TPackageVersion.Parse('2.0.3'));
   Assert.AreEqual('Spring4D.Core', FOptions.PackageId, false);
   Assert.IsTrue(FOptions.Validate(FLogger));
-  Assert.AreEqual(2, Length(FOptions.Packages), 'packages added in code are kept as they are');
+  Assert.AreEqual<integer>(2, Length(FOptions.Packages), 'packages added in code are kept as they are');
 end;
 
 initialization

@@ -421,7 +421,7 @@ begin
     Assert.IsTrue(FileHasBOM(projectFile), 'byte order mark was dropped');
     AssertSameText(OriginalProject, ReadProjectFile(projectFile));
     files := TArray<string>(TDirectory.GetFiles(folder));
-    Assert.AreEqual(1, Length(files), 'only the project is left in its folder');
+    Assert.AreEqual<integer>(1, Length(files), 'only the project is left in its folder');
   finally
     TDirectory.Delete(folder, true);
   end;

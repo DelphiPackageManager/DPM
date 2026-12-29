@@ -467,7 +467,7 @@ var
   i : integer;
 begin
   packages := TArray<string>(TDirectory.GetFiles(outputFolder, '*.dpkg'));
-  Assert.AreEqual(1, Length(packages), 'one package should have been packed');
+  Assert.AreEqual<integer>(1, Length(packages), 'one package should have been packed');
   result := TStringList.Create;
   zip := TZipFile.Create;
   try
@@ -859,7 +859,7 @@ begin
 
     Assert.IsTrue(PackSpec(specFile, workDir, TPath.Combine(workDir, 'out'), logger), 'pack');
     packages := TArray<string>(TDirectory.GetFiles(TPath.Combine(workDir, 'out'), '*.dpkg'));
-    Assert.AreEqual(1, Length(packages), 'one package should have been packed');
+    Assert.AreEqual<integer>(1, Length(packages), 'one package should have been packed');
     packedSpec := ReadPackedSpec(packages[0]);
     template := packedSpec.FindTemplate('default');
     Assert.IsNotNull(template, 'default template');

@@ -156,7 +156,7 @@ var
   items : TArray<string>;
 begin
   items := TStringUtils.SplitTrimmed('DPM,My Private Feed', ',');
-  Assert.AreEqual(2, Length(items));
+  Assert.AreEqual<integer>(2, Length(items));
   Assert.AreEqual('DPM', items[0], false);
   Assert.AreEqual('My Private Feed', items[1], false);
 end;
@@ -166,10 +166,10 @@ var
   items : TArray<string>;
 begin
   items := TStringUtils.SplitTrimmed(' DPM , ,My Feed ,', ',');
-  Assert.AreEqual(2, Length(items));
+  Assert.AreEqual<integer>(2, Length(items));
   Assert.AreEqual('DPM', items[0], false);
   Assert.AreEqual('My Feed', items[1], false);
-  Assert.AreEqual(0, Length(TStringUtils.SplitTrimmed('', ',')));
+  Assert.AreEqual<integer>(0, Length(TStringUtils.SplitTrimmed('', ',')));
 end;
 
 procedure TStringUtilsTests.SplitTags_CommaSeparated;
@@ -177,7 +177,7 @@ var
   tags : TArray<string>;
 begin
   tags := TStringUtils.SplitTags('yaml,parser,vsoft');
-  Assert.AreEqual(3, Length(tags));
+  Assert.AreEqual<integer>(3, Length(tags));
   Assert.AreEqual('yaml', tags[0], false);
   Assert.AreEqual('parser', tags[1], false);
   Assert.AreEqual('vsoft', tags[2], false);
@@ -188,7 +188,7 @@ var
   tags : TArray<string>;
 begin
   tags := TStringUtils.SplitTags('yaml parser vsoft');
-  Assert.AreEqual(3, Length(tags));
+  Assert.AreEqual<integer>(3, Length(tags));
   Assert.AreEqual('yaml', tags[0], false);
   Assert.AreEqual('parser', tags[1], false);
   Assert.AreEqual('vsoft', tags[2], false);
@@ -199,7 +199,7 @@ var
   tags : TArray<string>;
 begin
   tags := TStringUtils.SplitTags(' ,json, yaml'#9'parser,,'#13#10'vsoft , ');
-  Assert.AreEqual(4, Length(tags));
+  Assert.AreEqual<integer>(4, Length(tags));
   Assert.AreEqual('json', tags[0], false);
   Assert.AreEqual('yaml', tags[1], false);
   Assert.AreEqual('parser', tags[2], false);
@@ -208,8 +208,8 @@ end;
 
 procedure TStringUtilsTests.SplitTags_Empty_ReturnsNoTags;
 begin
-  Assert.AreEqual(0, Length(TStringUtils.SplitTags('')));
-  Assert.AreEqual(0, Length(TStringUtils.SplitTags(' , ,')));
+  Assert.AreEqual<integer>(0, Length(TStringUtils.SplitTags('')));
+  Assert.AreEqual<integer>(0, Length(TStringUtils.SplitTags(' , ,')));
 end;
 
 initialization

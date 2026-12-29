@@ -453,7 +453,7 @@ begin
     Assert.IsFalse(svc.TryGetAuthor('Anything', loaded));
     Assert.IsTrue(logger.HasWarning(TWarningCode.W7013_TrustStateCorrupt), logger.Messages.Text);
     backups := CorruptBackups(path);
-    Assert.AreEqual(1, Length(backups), 'the corrupt file should be kept beside the new one');
+    Assert.AreEqual<integer>(1, Length(backups), 'the corrupt file should be kept beside the new one');
     Assert.AreEqual(cCorrupt, TFile.ReadAllText(backups[0]));
 
     //and the new state works.
@@ -479,7 +479,7 @@ begin
     svc := NewTrustState(path, logger);
     Assert.IsFalse(svc.TryGetAuthor('Anything', loaded));
     Assert.IsTrue(logger.HasWarning(TWarningCode.W7013_TrustStateCorrupt), logger.Messages.Text);
-    Assert.AreEqual(1, Length(CorruptBackups(path)));
+    Assert.AreEqual<integer>(1, Length(CorruptBackups(path)));
   finally
     DeleteStateFiles(path);
   end;
@@ -499,7 +499,7 @@ begin
     svc := NewTrustState(path, logger);
     Assert.IsFalse(svc.TryGetAuthor('Anything', loaded));
     Assert.IsFalse(logger.HasWarning(TWarningCode.W7013_TrustStateCorrupt), logger.Messages.Text);
-    Assert.AreEqual(0, Length(CorruptBackups(path)));
+    Assert.AreEqual<integer>(0, Length(CorruptBackups(path)));
   finally
     DeleteStateFiles(path);
   end;

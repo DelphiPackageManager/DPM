@@ -222,7 +222,7 @@ var
 begin
   Assert.IsTrue(TryReadPEImports(WriteImage(BuildTestPE(false, ['rtl370.bpl', 'KERNEL32.dll'], [], TTestPEDelayForm.RVA)), imports, error), error);
 
-  Assert.AreEqual(2, Length(imports));
+  Assert.AreEqual<integer>(2, Length(imports));
   //case sensitive - the name as the import table spells it
   Assert.AreEqual('rtl370.bpl', imports[0].ModuleName, false);
   Assert.AreEqual('KERNEL32.dll', imports[1].ModuleName, false);
@@ -236,7 +236,7 @@ var
 begin
   Assert.IsTrue(TryReadPEImports(WriteImage(BuildTestPE(true, ['vcl370.bpl', 'user32.dll', 'sqlite3.dll'], [], TTestPEDelayForm.RVA)), imports, error), error);
 
-  Assert.AreEqual(3, Length(imports));
+  Assert.AreEqual<integer>(3, Length(imports));
   Assert.AreEqual('sqlite3.dll', imports[2].ModuleName, false);
 end;
 
@@ -247,7 +247,7 @@ var
 begin
   Assert.IsTrue(TryReadPEImports(WriteImage(BuildTestPE(true, ['kernel32.dll'], ['libssl-3-x64.dll'], TTestPEDelayForm.RVA)), imports, error), error);
 
-  Assert.AreEqual(2, Length(imports));
+  Assert.AreEqual<integer>(2, Length(imports));
   Assert.AreEqual('libssl-3-x64.dll', imports[1].ModuleName, false);
   Assert.IsTrue(imports[1].Delayed, 'from the delay-load table');
   Assert.IsFalse(imports[0].Delayed);
@@ -260,7 +260,7 @@ var
 begin
   Assert.IsTrue(TryReadPEImports(WriteImage(BuildTestPE(false, ['kernel32.dll'], ['fbclient.dll'], TTestPEDelayForm.VA)), imports, error), error);
 
-  Assert.AreEqual(2, Length(imports));
+  Assert.AreEqual<integer>(2, Length(imports));
   Assert.AreEqual('fbclient.dll', imports[1].ModuleName, false);
 end;
 
@@ -272,7 +272,7 @@ begin
   //a module can have several descriptors, and be both statically and delay loaded
   Assert.IsTrue(TryReadPEImports(WriteImage(BuildTestPE(false, ['kernel32.dll', 'user32.dll', 'KERNEL32.DLL'], ['user32.dll'], TTestPEDelayForm.RVA)), imports, error), error);
 
-  Assert.AreEqual(2, Length(imports));
+  Assert.AreEqual<integer>(2, Length(imports));
   Assert.IsFalse(imports[1].Delayed, 'statically imported, so not a delay-load dependency');
 end;
 

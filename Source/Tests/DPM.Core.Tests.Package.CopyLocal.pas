@@ -82,7 +82,7 @@ var
 begin
   //token 'Sempare.TemplateR' = dcp base; its paired bpl carries the numeric lib suffix.
   res := ResolveRuntimeBplNames(['Sempare.TemplateR'], ['Sempare.TemplateR370.bpl'], 'rtl;vcl;Sempare.TemplateR');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'Sempare.TemplateR370.bpl'));
 end;
 
@@ -92,7 +92,7 @@ var
 begin
   //bpl with no lib suffix - base equals the dcp base exactly.
   res := ResolveRuntimeBplNames(['FooPkg'], ['FooPkg.bpl'], 'FooPkg');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'FooPkg.bpl'));
 end;
 
@@ -101,7 +101,7 @@ var
   res : TArray<string>;
 begin
   res := ResolveRuntimeBplNames(['VSoft.Foo'], ['VSoft.Foo290.bpl'], 'vsoft.foo');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'VSoft.Foo290.bpl'));
 end;
 
@@ -111,7 +111,7 @@ var
 begin
   //some projects record the suffixed name in DCC_UsePackage; it still stems to the dcp base.
   res := ResolveRuntimeBplNames(['Sempare.TemplateR'], ['Sempare.TemplateR370.bpl'], 'Sempare.TemplateR370');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'Sempare.TemplateR370.bpl'));
 end;
 
@@ -121,7 +121,7 @@ var
 begin
   //a non-numeric/custom lib suffix - the bpl base starts with the dcp base.
   res := ResolveRuntimeBplNames(['VSoft.Foo'], ['VSoft.Foo_D12.bpl'], 'VSoft.Foo');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'VSoft.Foo_D12.bpl'));
 end;
 
@@ -132,7 +132,7 @@ begin
   //the design bpl 'dclFoo290' has no matching dcp in the (runtime) dcp set, so it is excluded -
   //this is the key new behaviour: design bpls are never auto-copied.
   res := ResolveRuntimeBplNames(['Foo'], ['Foo290.bpl', 'dclFoo290.bpl'], 'Foo');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'Foo290.bpl'));
   Assert.IsFalse(ContainsName(res, 'dclFoo290.bpl'));
 end;
@@ -143,7 +143,7 @@ var
 begin
   //token 'Foo' must not drag in 'Foobar290.bpl' (which belongs to dcp 'Foobar').
   res := ResolveRuntimeBplNames(['Foo', 'Foobar'], ['Foo290.bpl', 'Foobar290.bpl'], 'Foo');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'Foo290.bpl'));
   Assert.IsFalse(ContainsName(res, 'Foobar290.bpl'));
 end;
@@ -153,7 +153,7 @@ var
   res : TArray<string>;
 begin
   res := ResolveRuntimeBplNames(['Foo'], ['Foo290.bpl'], 'rtl;vcl');
-  Assert.AreEqual(0, Length(res));
+  Assert.AreEqual<integer>(0, Length(res));
 end;
 
 procedure TCopyLocalRuntimeTests.Resolve_EmptyRuntimePackages_ReturnsEmpty;
@@ -161,7 +161,7 @@ var
   res : TArray<string>;
 begin
   res := ResolveRuntimeBplNames(['Foo'], ['Foo290.bpl'], '');
-  Assert.AreEqual(0, Length(res));
+  Assert.AreEqual<integer>(0, Length(res));
 end;
 
 procedure TCopyLocalRuntimeTests.Resolve_DuplicateBplNames_Deduped;
@@ -169,7 +169,7 @@ var
   res : TArray<string>;
 begin
   res := ResolveRuntimeBplNames(['Foo'], ['Foo290.bpl', 'Foo290.bpl'], 'Foo');
-  Assert.AreEqual(1, Length(res));
+  Assert.AreEqual<integer>(1, Length(res));
   Assert.IsTrue(ContainsName(res, 'Foo290.bpl'));
 end;
 

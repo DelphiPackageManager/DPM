@@ -497,7 +497,7 @@ begin
   end;
   Assert.AreEqual(before, TFile.ReadAllText(IndexFile, TEncoding.UTF8), false, 'the file it couldn''t replace is as it was');
   leftovers := TDirectory.GetFiles(FIndexFolder, '*.tmp-*');
-  Assert.AreEqual(0, Length(leftovers), 'no part written file left');
+  Assert.AreEqual<integer>(0, Length(leftovers), 'no part written file left');
   Assert.IsTrue(index.TryGet(TPath.Combine(FSource, cPackageB), SomeStamps, hash, specText), 'it still works in memory');
 end;
 

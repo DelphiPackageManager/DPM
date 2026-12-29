@@ -932,7 +932,7 @@ begin
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
     thirdParty := ComponentsOfKind(doc, 'third-party');
-    Assert.AreEqual(2, Length(thirdParty), 'one component per library folder');
+    Assert.AreEqual<integer>(2, Length(thirdParty), 'one component per library folder');
     AssertBomRefsAreUnique(doc);
   finally
     doc.Free;
@@ -956,7 +956,7 @@ begin
 
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
-    Assert.AreEqual(1, Length(ComponentsOfKind(doc, 'third-party')));
+    Assert.AreEqual<integer>(1, Length(ComponentsOfKind(doc, 'third-party')));
     AssertBomRefsAreUnique(doc);
   finally
     doc.Free;
@@ -979,7 +979,7 @@ begin
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
     thirdParty := ComponentsOfKind(doc, 'third-party');
-    Assert.AreEqual(1, Length(thirdParty));
+    Assert.AreEqual<integer>(1, Length(thirdParty));
     Assert.IsFalse(thirdParty[0].Contains('version'), 'we do not know the version, got [' + thirdParty[0].S['version'] + ']');
   finally
     doc.Free;
@@ -1002,7 +1002,7 @@ begin
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
     unidentified := ComponentsOfKind(doc, 'unidentified');
-    Assert.AreEqual(1, Length(unidentified));
+    Assert.AreEqual<integer>(1, Length(unidentified));
     Assert.IsFalse(unidentified[0].Contains('version'), 'we do not know the version, got [' + unidentified[0].S['version'] + ']');
   finally
     doc.Free;
@@ -1034,8 +1034,8 @@ begin
 
   doc := LoadJson(TPath.Combine(FTempDir, 'out\Suite-Win32.cdx.json'));
   try
-    Assert.AreEqual(1, Length(ComponentsOfKind(doc, 'third-party')), 'LibA is one component, used by both projects');
-    Assert.AreEqual(1, Length(ComponentsOfKind(doc, 'unidentified')));
+    Assert.AreEqual<integer>(1, Length(ComponentsOfKind(doc, 'third-party')), 'LibA is one component, used by both projects');
+    Assert.AreEqual<integer>(1, Length(ComponentsOfKind(doc, 'unidentified')));
     AssertBomRefsAreUnique(doc);
   finally
     doc.Free;
@@ -1763,7 +1763,7 @@ begin
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
     runtime := ComponentsOfKind(doc, 'delphi-runtime');
-    Assert.AreEqual(1, Length(runtime));
+    Assert.AreEqual<integer>(1, Length(runtime));
     Assert.Contains(EvidenceLocations(runtime[0]), 'rtl370.bpl');
     Assert.IsNull(FindComponent(doc, 'rtl370.bpl'), 'Delphi''s own packages are part of the runtime component');
   finally
@@ -1808,7 +1808,7 @@ begin
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
     Assert.IsNull(FindComponent(doc, 'kernel32.dll'));
-    Assert.AreEqual(0, Length(ComponentsOfKind(doc, 'third-party')));
+    Assert.AreEqual<integer>(0, Length(ComponentsOfKind(doc, 'third-party')));
   finally
     doc.Free;
   end;
@@ -2029,7 +2029,7 @@ begin
 
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
-    Assert.AreEqual(0, Length(ComponentsOfKind(doc, 'third-party')));
+    Assert.AreEqual<integer>(0, Length(ComponentsOfKind(doc, 'third-party')));
   finally
     doc.Free;
   end;
@@ -2196,7 +2196,7 @@ begin
     Assert.Contains(EvidenceLocations(tms), 'AdvGrid.pas');
     Assert.Contains(EvidenceLocations(tms), 'AdvEdit.pas');
     Assert.IsTrue(DependsOn(doc, RootOf(doc).S['bom-ref'], tms.S['bom-ref']), 'linked from the project');
-    Assert.AreEqual(1, Length(ComponentsOfKind(doc, 'third-party')), 'not also grouped under the folder name');
+    Assert.AreEqual<integer>(1, Length(ComponentsOfKind(doc, 'third-party')), 'not also grouped under the folder name');
   finally
     doc.Free;
   end;
@@ -2219,7 +2219,7 @@ begin
   try
     Assert.IsNotNull(FindComponent(doc, 'TMS VCL UI Pack'));
     Assert.Contains(EvidenceLocations(FindComponent(doc, 'TMS VCL UI Pack')), 'AdvGrid');
-    Assert.AreEqual(0, Length(ComponentsOfKind(doc, 'unidentified')));
+    Assert.AreEqual<integer>(0, Length(ComponentsOfKind(doc, 'unidentified')));
   finally
     doc.Free;
   end;
@@ -2271,8 +2271,8 @@ begin
 
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
-    Assert.AreEqual(0, Length(ComponentsOfKind(doc, 'third-party')));
-    Assert.AreEqual(0, Length(ComponentsOfKind(doc, 'unidentified')));
+    Assert.AreEqual<integer>(0, Length(ComponentsOfKind(doc, 'third-party')));
+    Assert.AreEqual<integer>(0, Length(ComponentsOfKind(doc, 'unidentified')));
   finally
     doc.Free;
   end;
@@ -2398,7 +2398,7 @@ begin
 
   doc := LoadJson(TPath.Combine(FTempDir, 'out\App-Win32.cdx.json'));
   try
-    Assert.AreEqual(0, Length(ComponentsOfKind(doc, 'third-party')), 'the project''s own unit is not a third-party component');
+    Assert.AreEqual<integer>(0, Length(ComponentsOfKind(doc, 'third-party')), 'the project''s own unit is not a third-party component');
   finally
     doc.Free;
   end;
@@ -2467,14 +2467,14 @@ end;
 
 procedure TSBOMProductWarningsTests.AssertOneWarningAbout(const warnings : TArray<string>; const key : string);
 begin
-  Assert.AreEqual(1, Length(warnings), 'expected exactly one warning');
+  Assert.AreEqual<integer>(1, Length(warnings), 'expected exactly one warning');
   //the key name is what a user types into the sidecar, so its casing matters
   Assert.IsTrue(Pos(key, warnings[0]) > 0, 'expected the warning to name [' + key + '] : ' + warnings[0]);
 end;
 
 procedure TSBOMProductWarningsTests.CompleteMetadata_HasNoWarnings;
 begin
-  Assert.AreEqual(0, Length(GetProductInfoWarnings(Complete, true, 'App.sbom.yaml')));
+  Assert.AreEqual<integer>(0, Length(GetProductInfoWarnings(Complete, true, 'App.sbom.yaml')));
 end;
 
 procedure TSBOMProductWarningsTests.MissingSupplier_IsWarned;
@@ -2503,7 +2503,7 @@ begin
   info := Complete;
   info.Supplier := 'sales@acme.example';
   info.SupplierUrl := '';
-  Assert.AreEqual(0, Length(GetProductInfoWarnings(info, true, 'App.sbom.yaml')));
+  Assert.AreEqual<integer>(0, Length(GetProductInfoWarnings(info, true, 'App.sbom.yaml')));
 end;
 
 procedure TSBOMProductWarningsTests.MissingCreator_IsWarned;
@@ -2540,7 +2540,7 @@ var
 begin
   info := Complete;
   info.Version := '1.0.0.0';
-  Assert.AreEqual(0, Length(GetProductInfoWarnings(info, true, 'App.sbom.yaml')));
+  Assert.AreEqual<integer>(0, Length(GetProductInfoWarnings(info, true, 'App.sbom.yaml')));
 end;
 
 procedure TSBOMProductWarningsTests.MissingLicense_IsWarned;

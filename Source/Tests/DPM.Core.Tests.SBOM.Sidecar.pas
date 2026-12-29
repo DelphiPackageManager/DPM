@@ -229,15 +229,15 @@ begin
   Assert.AreEqual('zlib', rules.Rules[0].Name, false);
   Assert.AreEqual('1.3.1', rules.Rules[0].Version, false);
   Assert.AreEqual('Jean-loup Gailly', rules.Rules[0].Supplier, false);
-  Assert.AreEqual(2, Length(rules.Rules[0].Units));
+  Assert.AreEqual<integer>(2, Length(rules.Rules[0].Units));
   Assert.AreEqual('ZLib', rules.Rules[0].Units[0], false);
   Assert.AreEqual('ZLibConst', rules.Rules[0].Units[1], false);
-  Assert.AreEqual(1, Length(rules.Rules[0].UnitPrefixes));
+  Assert.AreEqual<integer>(1, Length(rules.Rules[0].UnitPrefixes));
   Assert.AreEqual('zl', rules.Rules[0].UnitPrefixes[0], false);
   Assert.AreEqual('sqlite', rules.Rules[1].Name, false);
-  Assert.AreEqual(1, Length(rules.GetOwnUnits));
+  Assert.AreEqual<integer>(1, Length(rules.GetOwnUnits));
   Assert.AreEqual('MainForm', rules.GetOwnUnits[0], false);
-  Assert.AreEqual(1, Length(rules.GetOwnUnitPrefixes));
+  Assert.AreEqual<integer>(1, Length(rules.GetOwnUnitPrefixes));
   Assert.AreEqual('App.', rules.GetOwnUnitPrefixes[0], false);
 end;
 

@@ -203,7 +203,7 @@ begin
   TFileUtils.AtomicWriteAllText(target, 'new', TEncoding.UTF8);
   Assert.AreEqual('new', TFile.ReadAllText(target, TEncoding.UTF8));
   files := TDirectory.GetFiles(FRoot);
-  Assert.AreEqual(1, Length(files), 'a temporary file was left behind');
+  Assert.AreEqual<integer>(1, Length(files), 'a temporary file was left behind');
 end;
 
 procedure TFileUtilsTests.AtomicWriteAllText_LockedTargetLeavesOriginalAndNoTemp;
@@ -227,7 +227,7 @@ begin
   end;
   Assert.AreEqual('original', TFile.ReadAllText(target, TEncoding.UTF8));
   files := TDirectory.GetFiles(FRoot);
-  Assert.AreEqual(1, Length(files), 'the temporary file was not removed after the failure');
+  Assert.AreEqual<integer>(1, Length(files), 'the temporary file was not removed after the failure');
 end;
 
 procedure TFileUtilsTests.GetFiles_Recursive_Searches_Every_Subfolder;
