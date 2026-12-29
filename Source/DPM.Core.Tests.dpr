@@ -342,6 +342,10 @@ begin
     {$ENDIF}
   except
     on E: Exception do
+    begin
+      //the run didn't finish (the results file can't be written, say) - without this it looks like a pass.
+      System.ExitCode := EXIT_ERRORS;
       System.Writeln(E.ClassName, ': ', E.Message);
+    end;
   end;
 end.
